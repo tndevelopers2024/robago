@@ -11,7 +11,7 @@ export function BottomNav() {
     return (
         <nav
             aria-label="Primary"
-            className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-border/70 bg-card/90 backdrop-blur-xl md:hidden"
+            className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-border/70 bg-card md:hidden"
         >
             <ul className="mx-auto flex h-16 max-w-lg items-stretch px-1">
                 {items.map((item) => {

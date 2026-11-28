@@ -1,5 +1,6 @@
 // src/lib/staff/calc.ts
 import { addDays, endOfMonth, format, getDay, startOfMonth } from "date-fns";
+import { LOSS_OF_PAY_WEIGHT, PAY_DAYS_PER_MONTH, type LoanDeductionDTO, type LoanDTO, type LoansDTO } from "@robago/shared";
 import { ATTENDANCE_VALUE, type AttendanceStatus, type Employee } from "./types";
 
 export const isoDate = (d: Date) => format(d, "yyyy-MM-dd");
@@ -24,16 +25,8 @@ export function daysOfMonth(month: Date): Date[] {
     return Array.from({ length: count }, (_, i) => addDays(first, i));
 }
 
-/** Salary is split over 30 days to price one day of leave, whatever the month's length. */
-export const PAY_DAYS_PER_MONTH = 30;
-
-/** How much of a day's pay is lost for each attendance mark. */
-export const LOSS_OF_PAY_WEIGHT: Record<AttendanceStatus, number> = {
-    P: 0,
-    H: 0.5,
-    A: 1,
-    L: 1,
-};
+// The pay rules live in @robago/shared so the Expenses totals use exactly the same maths.
+export { PAY_DAYS_PER_MONTH, LOSS_OF_PAY_WEIGHT };
 
 export interface SalarySummary {
     salary: number;
@@ -44,7 +37,9 @@ export interface SalarySummary {
     perDay: number;
     /** Money cut for those days, rounded to the rupee. */
     leaveDeduction: number;
-    /** Still to pay = salary − advances − leave deduction. Negative means over-advanced. */
+    /** Loan money recovered from this month's salary (entered by the admin). */
+    loanDeduction: number;
+    /** Still to pay = salary − advances − leave deduction − loan deduction. Negative means over-deducted. */
     balance: number;
     /** 0–1+ share of salary already taken as advance. */
     usedRatio: number;
@@ -56,6 +51,7 @@ export function salarySummary(
     weeks: string[],
     attendance: Record<string, AttendanceStatus>,
     days: Date[],
+    loanDeduction = 0,
 ): SalarySummary {
     const advanceTotal = weeks.reduce((sum, w) => sum + (advances[pairKey(emp.id, w)] ?? 0), 0);
     let leaveDays = 0;
@@ -71,7 +67,8 @@ export function salarySummary(
         leaveDays,
         perDay,
         leaveDeduction,
-        balance: emp.monthlySalary - advanceTotal - leaveDeduction,
+        loanDeduction,
+        balance: emp.monthlySalary - advanceTotal - leaveDeduction - loanDeduction,
         usedRatio: emp.monthlySalary > 0 ? advanceTotal / emp.monthlySalary : advanceTotal > 0 ? 1 : 0,
     };
 }
@@ -153,4 +150,53 @@ export function avatarHue(name: string): number {
     let h = 0;
     for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 360;
     return h;
+}
+
+// ---- loans ---------------------------------------------------------------------------------
+
+export interface EmployeeLoan {
+    /** Total ever lent to this person. */
+    given: number;
+    /** Total recovered from salaries so far. */
+    deducted: number;
+    /** given − deducted. */
+    pending: number;
+    loans: LoanDTO[];
+    deductions: LoanDeductionDTO[];
+}
+
+export interface LoanBook {
+    /** Everything about one person's loans (zeros when they have none). */
+    of: (employeeId: string) => EmployeeLoan;
+    /** Loan recovered from that employee's salary for `YYYY-MM`. */
+    deductionFor: (employeeId: string, month: string) => number;
+    noteFor: (employeeId: string, month: string) => string;
+}
+
+const NO_LOANS: EmployeeLoan = { given: 0, deducted: 0, pending: 0, loans: [], deductions: [] };
+
+export function buildLoanBook(data: LoansDTO | undefined): LoanBook {
+    const byEmployee = new Map<string, EmployeeLoan>();
+    const entry = (id: string) => {
+        let e = byEmployee.get(id);
+        if (!e) byEmployee.set(id, (e = { given: 0, deducted: 0, pending: 0, loans: [], deductions: [] }));
+        return e;
+    };
+    for (const l of data?.loans ?? []) {
+        const e = entry(l.employeeId);
+        e.loans.push(l);
+        e.given += l.amount;
+    }
+    for (const d of data?.deductions ?? []) {
+        const e = entry(d.employeeId);
+        e.deductions.push(d);
+        e.deducted += d.amount;
+    }
+    for (const e of byEmployee.values()) e.pending = e.given - e.deducted;
+    const find = (id: string, month: string) => byEmployee.get(id)?.deductions.find((d) => d.month === month);
+    return {
+        of: (id) => byEmployee.get(id) ?? NO_LOANS,
+        deductionFor: (id, month) => find(id, month)?.amount ?? 0,
+        noteFor: (id, month) => find(id, month)?.note ?? "",
+    };
 }

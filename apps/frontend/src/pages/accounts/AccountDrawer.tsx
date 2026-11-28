@@ -2,11 +2,17 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
+    Activity,
     Archive,
     ArchiveRestore,
     ArrowDownLeft,
     ArrowUpRight,
     BellRing,
+    BookText,
+    ContactRound,
+    Download,
+    FileSpreadsheet,
+    FileText,
     Mail,
     MessageCircle,
     Pencil,
@@ -14,14 +20,18 @@ import {
     Plus,
     Undo2,
 } from "lucide-react";
+import { Popover } from "radix-ui";
 import { toast } from "sonner";
+import { roleLabel } from "@robago/shared";
+import { useAuth } from "@/context/AuthProvider";
 import type { AccountDTO, AuditDTO, EntryDTO, EntryType } from "@robago/shared";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { DetailDialog, DetailTabs, type DetailTab } from "@/components/shared/DetailDialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getErrorMessage, getFieldErrors } from "@/lib/errors";
 import { ago, daysOverdue, exactTime, isOverdue, money, niceDate } from "@/lib/accounts/format";
 import { accountActions, useAccountDetail } from "@/lib/accounts/store";
+import { downloadStatementPdf, downloadStatementXlsx } from "@/lib/accounts/exportFiles";
 import { cn } from "@/lib/utils";
 import { ActorChip, KIND_COLOR, KIND_LABEL } from "./accountsUi";
 import { ActivityLine } from "./ActivityPage";
@@ -37,30 +47,24 @@ interface Props {
 export default function AccountDrawer({ accountId, onClose, onEntry, onRemind, onEdit }: Props) {
     const q = useAccountDetail(accountId);
     return (
-        <Sheet open={Boolean(accountId)} onOpenChange={(o) => !o && onClose()}>
-            <SheetContent
-                side="right"
-                className="w-full gap-0 overflow-y-auto bg-background p-0 sm:max-w-xl [&>button]:z-10 [&>button]:text-white [&>button]:opacity-80"
-            >
-                <SheetDescription className="sr-only">Balance, payments and activity</SheetDescription>
-                {q.data ? (
-                    <Body
-                        account={q.data.account}
-                        entries={q.data.entries}
-                        activity={q.data.activity}
-                        onEntry={onEntry}
-                        onRemind={onRemind}
-                        onEdit={onEdit}
-                    />
-                ) : (
-                    <div className="space-y-4 p-6">
-                        <SheetTitle className="sr-only">Loading account</SheetTitle>
-                        <Skeleton className="h-40 w-full rounded-2xl" />
-                        <Skeleton className="h-64 w-full rounded-2xl" />
-                    </div>
-                )}
-            </SheetContent>
-        </Sheet>
+        <DetailDialog open={Boolean(accountId)} onClose={onClose} title={q.data?.account.name ?? "Account"} description="Balance, payments and bills, activity and contact details">
+            {q.data ? (
+                <Body
+                    key={q.data.account.id}
+                    account={q.data.account}
+                    entries={q.data.entries}
+                    activity={q.data.activity}
+                    onEntry={onEntry}
+                    onRemind={onRemind}
+                    onEdit={onEdit}
+                />
+            ) : (
+                <div className="space-y-4 p-6">
+                    <Skeleton className="h-28 w-full rounded-2xl" />
+                    <Skeleton className="h-64 w-full rounded-2xl" />
+                </div>
+            )}
+        </DetailDialog>
     );
 }
 
@@ -79,7 +83,6 @@ function Body({
     onRemind: Props["onRemind"];
     onEdit: Props["onEdit"];
 }) {
-    const [tab, setTab] = useState<"ledger" | "activity">("ledger");
     const creditor = account.kind === "creditor";
     const overdue = isOverdue(account.dueDate, account.balance);
     const pct = account.billed > 0 ? Math.min(100, (account.paid / account.billed) * 100) : 0;
@@ -93,9 +96,114 @@ function Body({
         }
     };
 
-    return (
-        <div className="space-y-4 pb-6">
-            <div className="relative overflow-hidden bg-sidebar px-5 pt-6 pb-5 text-white">
+    const { user } = useAuth();
+    const exportStatement = async (what: "PDF" | "Excel") => {
+        const issuer = user ? { name: user.name, role: roleLabel(user.role) } : null;
+        try {
+            if (what === "PDF") await downloadStatementPdf(account, entries, issuer);
+            else await downloadStatementXlsx(account, entries, issuer);
+        } catch {
+            toast.error(`Couldn't create the ${what} file. Please try again.`);
+        }
+    };
+
+    const tabs: DetailTab[] = [
+        {
+            id: "ledger",
+            label: "Payments & bills",
+            icon: BookText,
+            badge: entries.length,
+            content: (
+                <ul className="mx-auto grid max-w-3xl gap-2">
+                    {entries.map((e) => (
+                        <EntryRow key={e.id} entry={e} creditor={creditor} />
+                    ))}
+                    {entries.length === 0 && <li className="py-10 text-center text-sm text-muted-foreground">No entries yet.</li>}
+                </ul>
+            ),
+        },
+        {
+            id: "activity",
+            label: "Activity",
+            icon: Activity,
+            badge: activity.length,
+            content: (
+                <div className="mx-auto max-w-3xl space-y-3">
+                    <ul className="divide-y rounded-2xl border bg-card">
+                        {activity.map((a) => (
+                            <ActivityLine key={a.id} item={a} compact />
+                        ))}
+                        {activity.length === 0 && <li className="py-10 text-center text-sm text-muted-foreground">Nothing recorded yet.</li>}
+                    </ul>
+                    <p className="text-center text-xs text-muted-foreground">
+                        <Link to="/accounts/activity" className="font-medium text-primary hover:underline">
+                            Open the full activity log
+                        </Link>
+                    </p>
+                </div>
+            ),
+        },
+        {
+            id: "contact",
+            label: "Contact & notes",
+            icon: ContactRound,
+            content: (
+                <section className="mx-auto max-w-2xl rounded-2xl border bg-card p-5 shadow-xs">
+                    <div className="flex items-center justify-between">
+                        <h3 className="font-heading text-base font-semibold">Contact</h3>
+                        <div className="flex gap-1">
+                            <Button size="sm" variant="ghost" className="gap-1.5" onClick={() => void toggleArchive()}>
+                                {account.active ? (
+                                    <Archive className="size-3.5" />
+                                ) : (
+                                    <ArchiveRestore className="size-3.5" />
+                                )}
+                                {account.active ? "Archive" : "Restore"}
+                            </Button>
+                        </div>
+                    </div>
+                    <dl className="mt-2 space-y-1.5 text-sm">
+                        <Row
+                            icon={Phone}
+                            value={account.phone}
+                            empty="No phone yet"
+                            href={account.phone ? `tel:${account.phone}` : undefined}
+                        />
+                        <Row
+                            icon={MessageCircle}
+                            value={account.phone ? "WhatsApp reminders go to this number" : ""}
+                            empty="Add a phone to send WhatsApp reminders"
+                        />
+                        <Row
+                            icon={Mail}
+                            value={account.email}
+                            empty="No email yet"
+                            href={account.email ? `mailto:${account.email}` : undefined}
+                        />
+                    </dl>
+                    {account.notes && (
+                        <p className="mt-3 rounded-xl bg-muted/60 p-3 text-sm whitespace-pre-wrap text-muted-foreground">
+                            {account.notes}
+                        </p>
+                    )}
+                    <p className="mt-3 text-xs text-muted-foreground">
+                        Added by <ActorChip actor={account.createdBy} at={account.createdAt} /> · last changed by{" "}
+                        <ActorChip actor={account.updatedBy} at={account.updatedAt} /> {ago(account.updatedAt)}
+                        {account.lastReminder && (
+                            <>
+                                {" "}
+                                · last reminder {ago(account.lastReminder.at)} by{" "}
+                                <ActorChip actor={account.lastReminder.by} /> ({account.lastReminder.channel})
+                            </>
+                        )}
+                    </p>
+                </section>
+            ),
+        },
+    ];
+
+    const header = (
+            <div className="relative overflow-hidden bg-sidebar px-5 pt-5 pb-4 text-white sm:px-6">
                 <div className="pointer-events-none absolute -top-20 -right-10 size-60 rounded-full bg-brand/30 blur-3xl" />
                 <div className="relative">
                     <p className="flex items-center gap-2 text-xs font-semibold tracking-wide text-white/60 uppercase">
@@ -108,9 +216,9 @@ function Body({
                             <span className="rounded-full bg-destructive/40 px-2 py-0.5 normal-case">Archived</span>
                         )}
                     </p>
-                    <SheetTitle className="font-heading mt-1 pr-8 text-2xl font-semibold text-white">
+                    <h2 className="font-heading mt-1 truncate pr-8 text-2xl font-semibold text-white">
                         {account.name}
-                    </SheetTitle>
+                    </h2>
                     <p className="mt-3 text-xs font-medium text-white/50 uppercase">Pending</p>
                     <p
                         className={cn(
@@ -166,113 +274,45 @@ function Body({
                                 <BellRing className="size-4" /> Remind
                             </Button>
                         )}
+                        <Button size="sm" variant="secondary" className="gap-1.5" onClick={() => onEdit(account.id)}>
+                            <Pencil className="size-4" /> Edit
+                        </Button>
+                        <Popover.Root>
+                            <Popover.Trigger asChild>
+                                <Button size="sm" variant="secondary" className="gap-1.5" aria-label="Export statement">
+                                    <Download className="size-4" /> Export
+                                </Button>
+                            </Popover.Trigger>
+                            <Popover.Portal>
+                                <Popover.Content
+                                    align="start"
+                                    sideOffset={6}
+                                    className="z-[70] w-56 rounded-2xl border bg-popover p-2 text-popover-foreground shadow-xl"
+                                >
+                                    <p className="px-3 pt-1.5 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                                        Download statement
+                                    </p>
+                                    <button
+                                        onClick={() => void exportStatement("PDF")}
+                                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm hover:bg-muted"
+                                    >
+                                        <FileText className="size-4 text-muted-foreground" /> PDF
+                                    </button>
+                                    <button
+                                        onClick={() => void exportStatement("Excel")}
+                                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm hover:bg-muted"
+                                    >
+                                        <FileSpreadsheet className="size-4 text-muted-foreground" /> Excel (.xlsx)
+                                    </button>
+                                </Popover.Content>
+                            </Popover.Portal>
+                        </Popover.Root>
                     </div>
                 </div>
             </div>
-
-            <div className="space-y-4 px-4 sm:px-5">
-                <section className="rounded-2xl border bg-card p-4 shadow-xs">
-                    <div className="flex items-center justify-between">
-                        <h3 className="font-heading text-base font-semibold">Contact</h3>
-                        <div className="flex gap-1">
-                            <Button size="sm" variant="ghost" className="gap-1.5" onClick={() => onEdit(account.id)}>
-                                <Pencil className="size-3.5" /> Edit
-                            </Button>
-                            <Button size="sm" variant="ghost" className="gap-1.5" onClick={() => void toggleArchive()}>
-                                {account.active ? (
-                                    <Archive className="size-3.5" />
-                                ) : (
-                                    <ArchiveRestore className="size-3.5" />
-                                )}
-                                {account.active ? "Archive" : "Restore"}
-                            </Button>
-                        </div>
-                    </div>
-                    <dl className="mt-2 space-y-1.5 text-sm">
-                        <Row
-                            icon={Phone}
-                            value={account.phone}
-                            empty="No phone yet"
-                            href={account.phone ? `tel:${account.phone}` : undefined}
-                        />
-                        <Row
-                            icon={MessageCircle}
-                            value={account.phone ? "WhatsApp reminders go to this number" : ""}
-                            empty="Add a phone to send WhatsApp reminders"
-                        />
-                        <Row
-                            icon={Mail}
-                            value={account.email}
-                            empty="No email yet"
-                            href={account.email ? `mailto:${account.email}` : undefined}
-                        />
-                    </dl>
-                    {account.notes && (
-                        <p className="mt-3 rounded-xl bg-muted/60 p-3 text-sm whitespace-pre-wrap text-muted-foreground">
-                            {account.notes}
-                        </p>
-                    )}
-                    <p className="mt-3 text-xs text-muted-foreground">
-                        Added by <ActorChip actor={account.createdBy} at={account.createdAt} /> · last changed by{" "}
-                        <ActorChip actor={account.updatedBy} at={account.updatedAt} /> {ago(account.updatedAt)}
-                        {account.lastReminder && (
-                            <>
-                                {" "}
-                                · last reminder {ago(account.lastReminder.at)} by{" "}
-                                <ActorChip actor={account.lastReminder.by} /> ({account.lastReminder.channel})
-                            </>
-                        )}
-                    </p>
-                </section>
-
-                <div className="flex rounded-xl border bg-card p-1" role="tablist">
-                    {(["ledger", "activity"] as const).map((t) => (
-                        <button
-                            key={t}
-                            role="tab"
-                            aria-selected={tab === t}
-                            onClick={() => setTab(t)}
-                            className={cn(
-                                "flex-1 rounded-lg py-2 text-sm font-medium capitalize transition-colors",
-                                tab === t
-                                    ? "bg-primary text-primary-foreground shadow-sm"
-                                    : "text-muted-foreground hover:text-foreground",
-                            )}
-                        >
-                            {t === "ledger"
-                                ? `Payments & bills (${entries.length})`
-                                : `Activity log (${activity.length})`}
-                        </button>
-                    ))}
-                </div>
-
-                {tab === "ledger" ? (
-                    <ul className="space-y-2">
-                        {entries.map((e) => (
-                            <EntryRow key={e.id} entry={e} creditor={creditor} />
-                        ))}
-                        {entries.length === 0 && (
-                            <li className="py-8 text-center text-sm text-muted-foreground">No entries yet.</li>
-                        )}
-                    </ul>
-                ) : (
-                    <ul className="divide-y rounded-2xl border bg-card">
-                        {activity.map((a) => (
-                            <ActivityLine key={a.id} item={a} compact />
-                        ))}
-                        {activity.length === 0 && (
-                            <li className="py-8 text-center text-sm text-muted-foreground">Nothing recorded yet.</li>
-                        )}
-                    </ul>
-                )}
-                <p className="text-center text-xs text-muted-foreground">
-                    <Link to="/accounts/activity" className="font-medium text-primary hover:underline">
-                        Open the full activity log
-                    </Link>
-                </p>
-            </div>
-        </div>
     );
+
+    return <DetailTabs header={header} tabs={tabs} />;
 }
 
 function Row({ icon: Icon, value, empty, href }: { icon: typeof Phone; value: string; empty: string; href?: string }) {

@@ -18,19 +18,25 @@ import {
     Search,
     SlidersHorizontal,
     Sparkles,
+    Star,
     X,
     type LucideIcon,
 } from "lucide-react";
-import { SchoolStage, type SchoolBoard } from "@robago/shared";
+import { useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
+import { DEFAULT_STATE, SOUTH_STATES, stateOfDistrict, SchoolStage, type SchoolBoard, type SouthState } from "@robago/shared";
 import Aurora from "@/components/dashboard/Aurora";
 import GlassCard from "@/components/dashboard/GlassCard";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { kmBetween, placeAll } from "@/lib/crm/geo";
-import { useSchools } from "@/lib/crm/store";
+import { districtInfos, summarizeState, type StateSummary } from "@/lib/crm/districts";
+import { getErrorMessage } from "@/lib/errors";
+import { crmActions, useDistrictPlan, useSchools } from "@/lib/crm/store";
 import { BOARDS, districtCounts, followUpDue, isProspect, nearbyProspects, STAGES, VISIT_STAGES } from "@/lib/crm/meta";
 import { cn } from "@/lib/utils";
+import DistrictPlanner from "./DistrictPlanner";
 import SchoolCard from "./SchoolCard";
 import SchoolDrawer from "./SchoolDrawer";
 import FilterSelect from "./FilterSelect";
@@ -72,6 +78,8 @@ const TILE_TONE = {
     },
 } as const;
 
+const STATE_KEY = "robago_crm_state";
+const PLANNER_KEY = "robago_crm_planner";
 const PLAN_KEY = "robago_crm_plan";
 const VIEW_KEY = "robago_crm_view";
 const STATS_KEY = "robago_crm_stats";
@@ -80,7 +88,27 @@ const BOARD_RANK: Record<string, number> = { cbse: 0, icse: 0, matric: 1, state:
 
 export default function SchoolsPage() {
     const q = useSchools();
-    const all = useMemo(() => q.data ?? [], [q.data]);
+    const planQ = useDistrictPlan();
+    const [params, setParams] = useSearchParams();
+    // Every school in every state; the screen below works on one state at a time (Tamil Nadu unless you pick another).
+    const allSchools = useMemo(() => q.data ?? [], [q.data]);
+    const starred = useMemo(() => planQ.data ?? [], [planQ.data]);
+    const [state, setState] = useState<SouthState>(() => {
+        try {
+            const saved = localStorage.getItem(STATE_KEY);
+            return SOUTH_STATES.find((x) => x === saved) ?? DEFAULT_STATE;
+        } catch {
+            return DEFAULT_STATE;
+        }
+    });
+    const all = useMemo(() => allSchools.filter((x) => x.state === state), [allSchools, state]);
+    const [plannerOpen, setPlannerOpen] = useState<boolean>(() => {
+        try {
+            return localStorage.getItem(PLANNER_KEY) === "open";
+        } catch {
+            return false;
+        }
+    });
     const isDesktop = useMediaQuery("(min-width: 768px)");
     const wide = useMediaQuery("(min-width: 1536px)");
     const sideBySide = useMediaQuery("(min-width: 1280px)");
@@ -121,32 +149,51 @@ export default function SchoolsPage() {
         try {
             localStorage.setItem(VIEW_KEY, view);
             localStorage.setItem(STATS_KEY, statsOpen ? "open" : "closed");
+            localStorage.setItem(STATE_KEY, state);
+            localStorage.setItem(PLANNER_KEY, plannerOpen ? "open" : "closed");
             if (planId) localStorage.setItem(PLAN_KEY, JSON.stringify({ id: planId, day: today() }));
             else localStorage.removeItem(PLAN_KEY);
         } catch {
             // ignore
         }
-    }, [view, planId, statsOpen]);
+    }, [view, planId, statsOpen, state, plannerOpen]);
 
     const [openId, setOpenId] = useState<string | null>(null);
+    const [openTab, setOpenTab] = useState<string | undefined>(undefined);
     const [visitId, setVisitId] = useState<string | null>(null);
     const [form, setForm] = useState<{ open: boolean; id: string | null }>({ open: false, id: null });
     const resultsRef = useRef<HTMLDivElement>(null);
     const onOpen = useCallback((id: string) => setOpenId(id), []);
     const onLogVisit = useCallback((id: string) => setVisitId(id), []);
 
-    // ---- the district list: how much we have covered in each ---------------------------------------------
+    // ---- the district list: EVERY district of the state, with how much we have covered in each ---------------------
+    const infos = useMemo(() => districtInfos(state, all, starred), [state, all, starred]);
     const districts = useMemo(() => {
-        const by = new Map<string, { name: string; visited: number; prospects: number; confirmed: number }>();
-        for (const s of all) {
-            const d = by.get(s.district) ?? { name: s.district, visited: 0, prospects: 0, confirmed: 0 };
-            if (isProspect(s)) d.prospects++;
+        const known = new Set(infos.map((d) => d.name));
+        // A school filed under a non-standard spelling still gets its own row, so nothing silently disappears.
+        const strays = new Map<string, { name: string; important: boolean; visited: number; prospects: number; confirmed: number }>();
+        for (const x of all) {
+            if (known.has(x.district)) continue;
+            const d = strays.get(x.district) ?? { name: x.district, important: false, visited: 0, prospects: 0, confirmed: 0 };
+            if (isProspect(x)) d.prospects++;
             else d.visited++;
-            if (s.stage === SchoolStage.Confirmed) d.confirmed++;
-            by.set(s.district, d);
+            if (x.stage === SchoolStage.Confirmed) d.confirmed++;
+            strays.set(x.district, d);
         }
-        return [...by.values()].sort((a, b) => b.visited - a.visited || a.name.localeCompare(b.name));
-    }, [all]);
+        return [...infos, ...strays.values()].sort(
+            (a, b) => b.visited - a.visited || b.prospects - a.prospects || a.name.localeCompare(b.name),
+        );
+    }, [infos, all]);
+    const summaries = useMemo(
+        () =>
+            Object.fromEntries(
+                SOUTH_STATES.map((st) => [
+                    st,
+                    summarizeState(st, districtInfos(st, allSchools.filter((x) => x.state === st), starred)),
+                ]),
+            ) as Record<SouthState, StateSummary>,
+        [allSchools, starred],
+    );
 
     const totals = useMemo(() => {
         const prospects = all.filter(isProspect).length;
@@ -158,7 +205,8 @@ export default function SchoolsPage() {
         [all, district, place],
     );
     const placed = useMemo(() => placeAll(all), [all]);
-    const dCounts = useMemo(() => districtCounts(all), [all]);
+    // Counts for the "next districts on the way" suggestions look across state borders (Hosur → Bengaluru, Palakkad → Coimbatore).
+    const dCounts = useMemo(() => districtCounts(allSchools), [allSchools]);
     const plan = useMemo(() => all.find((s) => s.id === planId) ?? null, [all, planId]);
     const distances = useMemo(() => {
         const m = new Map<string, number | null>();
@@ -249,6 +297,26 @@ export default function SchoolsPage() {
         setDistrict(d);
         setPlace("");
     };
+    /** Another state: start from a clean slate (a district of Tamil Nadu means nothing in Kerala). */
+    const changeState = (next: SouthState) => {
+        if (next === state) return;
+        setState(next);
+        setDistrict("");
+        setPlace("");
+        setPlanId(null);
+        setOpenId(null);
+        setBoard("");
+        setStage("");
+        setDueOnly(false);
+        setQuery("");
+    };
+    const toggleImportant = async (name: string, important: boolean) => {
+        try {
+            await crmActions.setDistrictImportant({ state, district: name, important });
+        } catch (err) {
+            toast.error(getErrorMessage(err, "Couldn't update that district."));
+        }
+    };
     /** "I'm going to this school today": show what else is close, nearest first, across district borders. */
     const planStop = (id: string) => {
         setPlanId(id);
@@ -263,6 +331,9 @@ export default function SchoolsPage() {
     const goToDistrict = (d: string) => {
         setPlanId(null);
         setOpenId(null);
+        // A neighbouring district can be in the next state over — follow it there.
+        const there = stateOfDistrict(d);
+        if (there && there !== state) setState(there);
         pickDistrict(d);
         setTab("prospects");
         setStage("");
@@ -273,6 +344,20 @@ export default function SchoolsPage() {
         setView("list");
         setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
     };
+    // Arriving from the Payments screen (…/crm/schools?school=ID): jump to that school's state and open it.
+    const wantedSchool = params.get("school");
+    const wantedTab = params.get("tab");
+    useEffect(() => {
+        if (!wantedSchool || allSchools.length === 0) return;
+        const target = allSchools.find((x) => x.id === wantedSchool);
+        if (target) {
+            setState(target.state);
+            setOpenTab(wantedTab ?? undefined);
+            setOpenId(target.id);
+        }
+        setParams({}, { replace: true });
+    }, [wantedSchool, wantedTab, allSchools, setParams]);
+
     const filtersOn = Boolean(query || board || stage || dueOnly || place);
     const clearFilters = () => {
         setQuery("");
@@ -324,7 +409,7 @@ export default function SchoolsPage() {
             label: "Schools visited",
             short: "visited",
             value: counts.visited,
-            sub: district ? `in ${district}` : "across all districts",
+            sub: district ? `in ${district}` : `across ${state}`,
             icon: Building2,
             tone: "ink",
             onClick: () => setTab("visited"),
@@ -459,6 +544,19 @@ export default function SchoolsPage() {
                     </div>
                 </GlassCard>
 
+                {/* ---- plan the travel: states, how many districts done, which are important ---- */}
+                <DistrictPlanner
+                    state={state}
+                    onState={changeState}
+                    summaries={summaries}
+                    infos={infos}
+                    district={district}
+                    onPickDistrict={goToDistrict}
+                    onToggleImportant={toggleImportant}
+                    open={plannerOpen}
+                    onToggleOpen={() => setPlannerOpen((o) => !o)}
+                />
+
                 <div className="grid gap-3 2xl:grid-cols-[14.5rem_minmax(0,1fr)] 2xl:gap-4">
                     {/* ---- districts ---- */}
                     <aside
@@ -468,7 +566,7 @@ export default function SchoolsPage() {
                         {wide ? (
                             <ul className="space-y-0.5">
                                 <DistrictRow
-                                    name="All districts"
+                                    name={`All of ${state}`}
                                     visited={totals.visited}
                                     prospects={totals.prospects}
                                     active={!district}
@@ -479,6 +577,7 @@ export default function SchoolsPage() {
                                     <DistrictRow
                                         key={d.name}
                                         name={d.name}
+                                        important={d.important}
                                         visited={d.visited}
                                         prospects={d.prospects}
                                         active={district === d.name}
@@ -492,11 +591,11 @@ export default function SchoolsPage() {
                                 icon={MapPin}
                                 value={district}
                                 onChange={pickDistrict}
-                                anyLabel={`All districts · ${totals.visited} visited · ${totals.prospects} to approach`}
+                                anyLabel={`All of ${state} · ${totals.visited} visited · ${totals.prospects} to approach`}
                                 className="w-full"
                                 options={districts.map((d) => ({
                                     value: d.name,
-                                    label: d.name,
+                                    label: `${d.important ? "★ " : ""}${d.name}`,
                                     hint: `${d.visited} visited · ${d.prospects} to approach`,
                                 }))}
                             />
@@ -785,7 +884,11 @@ export default function SchoolsPage() {
 
                 <SchoolDrawer
                     schoolId={openId}
-                    onClose={() => setOpenId(null)}
+                    initialTab={openTab}
+                    onClose={() => {
+                        setOpenId(null);
+                        setOpenTab(undefined);
+                    }}
                     onLogVisit={setVisitId}
                     onEdit={(id) => setForm({ open: true, id })}
                     onOpen={setOpenId}
@@ -797,6 +900,7 @@ export default function SchoolsPage() {
                 <SchoolFormDialog
                     open={form.open}
                     schoolId={form.id}
+                    defaultState={state}
                     defaultDistrict={district}
                     onOpenChange={(o) => setForm((f) => ({ ...f, open: o }))}
                 />
@@ -807,6 +911,7 @@ export default function SchoolsPage() {
 
 function DistrictRow({
     name,
+    important,
     visited,
     prospects,
     active,
@@ -814,6 +919,7 @@ function DistrictRow({
     icon,
 }: {
     name: string;
+    important?: boolean;
     visited: number;
     prospects: number;
     active: boolean;
@@ -836,6 +942,7 @@ function DistrictRow({
                 <span className="flex items-center gap-1.5 truncate text-sm font-semibold">
                     {icon && <MapPin className="size-3.5 shrink-0" />}
                     {name}
+                    {important && <Star className={cn("size-3 shrink-0", active ? "fill-white text-white" : "fill-amber-400 text-amber-500")} aria-label="Important" />}
                 </span>
                 <span className="mt-0.5 flex items-center gap-1.5 text-xs tabular-nums">
                     <span className={active ? "text-white/90" : "font-medium text-slate-600"}>{visited} visited</span>

@@ -201,7 +201,7 @@ export default function SchoolsMap({
                     })}
                 </MapContainer>
 
-                <div className="pointer-events-none absolute bottom-3 left-3 z-[500] hidden flex-wrap gap-x-3 gap-y-1 rounded-xl bg-white/85 px-3 py-2 text-[11px] font-medium shadow-sm backdrop-blur sm:flex">
+                <div className="pointer-events-none absolute bottom-3 left-3 z-[500] hidden flex-wrap gap-x-3 gap-y-1 rounded-xl bg-white/95 px-3 py-2 text-[11px] font-medium shadow-sm sm:flex">
                     {STAGES.map((s) => (
                         <span key={s.id} className="flex items-center gap-1.5">
                             <span className="size-2.5 rounded-full" style={{ background: s.hex }} /> {s.label}
@@ -209,7 +209,7 @@ export default function SchoolsMap({
                     ))}
                 </div>
                 {schools.length === 0 && (
-                    <div className="absolute inset-0 z-[500] grid place-items-center bg-white/60 text-sm font-medium text-muted-foreground backdrop-blur-[1px]">
+                    <div className="absolute inset-0 z-[500] grid place-items-center bg-white/70 text-sm font-medium text-muted-foreground">
                         No schools match these filters.
                     </div>
                 )}

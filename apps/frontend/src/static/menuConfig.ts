@@ -7,6 +7,7 @@ import {
     CalendarCheck2,
     Contact,
     GraduationCap,
+    HandCoins,
     History,
     Landmark,
     LayoutDashboard,
@@ -14,6 +15,7 @@ import {
     LayoutDashboard as OverviewIcon,
     ListPlus,
     Receipt,
+    ReceiptIndianRupee,
     Settings2,
     Table2,
     Tags,
@@ -51,6 +53,7 @@ const menuItems: MenuItem[] = [
         children: [
             { title: "Salary sheet", url: "/staff/salary", icon: Table2 },
             { title: "Attendance", url: "/staff/attendance", icon: CalendarCheck2 },
+            { title: "Loans", url: "/staff/loans", icon: HandCoins },
             { title: "People", url: "/staff/people", icon: Contact },
         ],
     },
@@ -61,6 +64,10 @@ const menuItems: MenuItem[] = [
         icon: GraduationCap,
         section: "Sales & operations",
         permission: Permission.CrmManage,
+        children: [
+            { title: "Visits & districts", url: "/crm/schools", icon: GraduationCap },
+            { title: "Payments", url: "/crm/payments", icon: ReceiptIndianRupee },
+        ],
     },
     { title: "Inventory", url: "/inventory", icon: Package, section: "Sales & operations", permission: Permission.InventoryView, inBottomNav: true },
     {

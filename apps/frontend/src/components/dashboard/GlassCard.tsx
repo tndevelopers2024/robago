@@ -63,7 +63,7 @@ export default function GlassCard({
             <span
                 ref={spot}
                 aria-hidden
-                className="pointer-events-none absolute top-0 left-0 rounded-full opacity-0 transition-opacity duration-300 will-change-transform group-hover/glass:opacity-100"
+                className="pointer-events-none absolute top-0 left-0 rounded-full opacity-0 transition-opacity duration-300 group-hover/glass:opacity-100"
                 style={{
                     width: SPOT,
                     height: SPOT,

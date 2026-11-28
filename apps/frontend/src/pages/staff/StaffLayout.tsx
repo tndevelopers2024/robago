@@ -39,7 +39,7 @@ import EmployeeFormDialog from "./EmployeeFormDialog";
 import { buildSalaryColumns, type SalaryRow } from "./SalarySheet";
 import type { StaffOutletContext } from "./staffContext";
 
-type View = "salary" | "attendance" | "people";
+type View = "salary" | "attendance" | "loans" | "people";
 
 const VIEWS: { id: View; label: string; short: string; icon: typeof Table2 }[] = [
     { id: "salary", label: "Salary sheet", short: "Salary", icon: Table2 },
@@ -49,6 +49,7 @@ const VIEWS: { id: View; label: string; short: string; icon: typeof Table2 }[] =
         short: "Attendance",
         icon: CalendarCheck2,
     },
+    { id: "loans", label: "Loans", short: "Loans", icon: HandCoins },
     { id: "people", label: "People", short: "People", icon: Contact },
 ];
 
@@ -67,10 +68,13 @@ export default function StaffLayout() {
         ? "attendance"
         : pathname.endsWith("/people")
           ? "people"
-          : "salary";
+          : pathname.endsWith("/loans")
+            ? "loans"
+            : "salary";
 
     const [month, setMonth] = useState(() => new Date());
-    const { employees, advances, attendance, payments, isLoading, refreshing, error, refetch } = useStaff(month);
+    const { employees, advances, attendance, payments, loanBook, isLoading, refreshing, error, refetch } =
+        useStaff(month);
     const [query, setQuery] = useState("");
     const [showInactive, setShowInactive] = useState(false);
     const [openId, setOpenId] = useState<string | null>(null);
@@ -104,8 +108,9 @@ export default function StaffLayout() {
         let paidAmount = 0;
         let advanceCount = 0;
         let remaining = 0;
+        let loan = 0;
         for (const e of active) {
-            const s = salarySummary(e, advances, weeks, attendance, days);
+            const s = salarySummary(e, advances, weeks, attendance, days, loanBook.deductionFor(e.id, monthKey(month)));
             const pay = payments[`${e.id}|${monthKey(month)}`];
             if (pay) {
                 paidCount++;
@@ -114,6 +119,7 @@ export default function StaffLayout() {
             if (s.advanceTotal > 0) advanceCount++;
             payroll += s.salary;
             advance += s.advanceTotal;
+            loan += s.loanDeduction;
             leave += s.leaveDeduction;
             leaveDays += s.leaveDays;
             if (s.balance < 0) over++;
@@ -131,7 +137,8 @@ export default function StaffLayout() {
             advance,
             leave,
             leaveDays,
-            balance: payroll - advance - leave,
+            loan,
+            balance: payroll - advance - leave - loan,
             over,
             paidCount,
             paidAmount,
@@ -141,13 +148,14 @@ export default function StaffLayout() {
             absent,
             unmarked: active.length - present - absent,
         };
-    }, [active, advances, attendance, payments, weeks, days, month]);
+    }, [active, advances, attendance, payments, loanBook, weeks, days, month]);
 
     const outletContext: StaffOutletContext = {
         employees: visible,
         advances,
         attendance,
         payments,
+        loanBook,
         month,
         openEmployee: setOpenId,
         editEmployee: (id) => setForm({ open: true, id }),
@@ -169,8 +177,9 @@ export default function StaffLayout() {
         }
         const rows: SalaryRow[] = visible.map((emp) => ({
             emp,
-            sum: salarySummary(emp, advances, weeks, attendance, days),
+            sum: salarySummary(emp, advances, weeks, attendance, days, loanBook.deductionFor(emp.id, monthKey(month))),
             paid: payments[`${emp.id}|${monthKey(month)}`],
+            loan: loanBook.of(emp.id),
         }));
         download(
             `salary-${stamp}.csv`,
@@ -229,7 +238,7 @@ export default function StaffLayout() {
                     label="Balance to pay"
                     value={formatINR(totals.balance)}
                     hero
-                    sub={`Paid ${formatINR(totals.paidAmount)} · left ${formatINR(totals.remaining)}`}
+                    sub={`Paid ${formatINR(totals.paidAmount)} · left ${formatINR(totals.remaining)}${totals.loan ? ` · after ${formatINR(totals.loan)} loan recovery` : ""}`}
                 />
             </div>
 
@@ -250,7 +259,7 @@ export default function StaffLayout() {
                         )}
                     </div>
                     <div className="flex items-center gap-2">
-                        {view !== "people" && (
+                        {(view === "salary" || view === "attendance") && (
                             <Button
                                 variant="outline"
                                 onClick={exportCsv}
@@ -272,7 +281,7 @@ export default function StaffLayout() {
                 <div className="flex flex-col gap-3 md:flex-row md:items-center">
                     <nav
                         aria-label="Staff views"
-                        className="grid grid-cols-3 rounded-xl border bg-card p-1 shadow-xs md:inline-grid"
+                        className="grid grid-cols-4 rounded-xl border bg-card p-1 shadow-xs md:inline-grid"
                     >
                         {VIEWS.map((v) => (
                             <NavLink

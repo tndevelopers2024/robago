@@ -1,9 +1,10 @@
 // src/pages/staff/SalarySheet.tsx — the Excel-style salary & weekly-advance sheet.
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { format, parseISO } from "date-fns";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, StickyNote } from "lucide-react";
+import { toast } from "sonner";
 import SheetGrid, { type CellEdit, type SheetColumn } from "@/components/sheet/SheetGrid";
-import type { PaymentEntry } from "@robago/shared";
+import type { LoanDeductionEntry, PaymentEntry } from "@robago/shared";
 import {
     daysOfMonth,
     formatINR,
@@ -12,6 +13,8 @@ import {
     parseAmount,
     salarySummary,
     weeksOfMonth,
+    type EmployeeLoan,
+    type LoanBook,
     type SalarySummary,
 } from "@/lib/staff/calc";
 import { monthKey, staffActions } from "@/lib/staff/staffStore";
@@ -19,10 +22,13 @@ import type { AttendanceStatus, Employee, EmployeeInput, PaymentRecord } from "@
 import { cn } from "@/lib/utils";
 import { Check } from "lucide-react";
 import { EmployeeAvatar, UsageBar } from "./staffUi";
+import LoanNoteDialog from "./LoanNoteDialog";
 
 export interface SalaryRow {
     emp: Employee;
     sum: SalarySummary;
+    /** This person's loan totals (given / deducted / pending). */
+    loan: EmployeeLoan;
     /** Set when this month's salary is marked paid. */
     paid?: PaymentRecord;
 }
@@ -31,6 +37,8 @@ export function buildSalaryColumns(
     month: Date,
     advances: Record<string, number>,
     onOpen: (id: string) => void,
+    /** Opens the note box for a person's loan deduction this month. Omit for exports. */
+    onLoanNote?: (row: SalaryRow) => void,
 ): SheetColumn<SalaryRow>[] {
     const weeks = weeksOfMonth(month);
     const money = (n: number | null | undefined) => (n ? formatINR(n) : "");
@@ -48,6 +56,7 @@ export function buildSalaryColumns(
                 <span className="flex items-center gap-2">
                     <EmployeeAvatar
                         name={r.emp.name}
+                        emp={r.emp}
                         className={cn("size-6 text-[9px]", !r.emp.active && "opacity-50")}
                     />
                     <span
@@ -132,10 +141,50 @@ export function buildSalaryColumns(
             footer: (rows) => formatINR(rows.reduce((s, r) => s + r.sum.leaveDeduction, 0)),
         },
         {
+            id: "loanPending",
+            label: "Loan pending",
+            header: "Loan pending",
+            subHeader: "after this month",
+            width: 124,
+            align: "right",
+            getValue: (r) => (r.loan.given ? r.loan.pending : null),
+            render: (r) => <span className="text-foreground/80">{r.loan.given ? money(r.loan.pending) : ""}</span>,
+            footer: (rows) => formatINR(rows.reduce((s, r) => s + r.loan.pending, 0)),
+        },
+        {
+            id: "loanCut",
+            label: "Loan deduction",
+            header: "Loan deduction",
+            subHeader: "this month · type amount",
+            width: 154,
+            align: "right",
+            editable: true,
+            getValue: (r) => r.sum.loanDeduction || null,
+            render: (r) => (
+                <span className="flex items-center justify-end gap-1.5">
+                    {onLoanNote && r.sum.loanDeduction > 0 && (
+                        <button
+                            type="button"
+                            aria-label={`Note for ${r.emp.name}'s loan deduction`}
+                            title="Add or read a note"
+                            onMouseDown={(e) => e.stopPropagation()}
+                            onClick={() => onLoanNote(r)}
+                            className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
+                        >
+                            <StickyNote className="size-3.5" />
+                        </button>
+                    )}
+                    <span className="font-semibold text-warning">{money(r.sum.loanDeduction)}</span>
+                </span>
+            ),
+            cellClassName: (r) => (r.sum.loanDeduction ? "bg-warning-soft/40" : undefined),
+            footer: (rows) => formatINR(rows.reduce((s, r) => s + r.sum.loanDeduction, 0)),
+        },
+        {
             id: "balance",
             label: "Balance to pay",
             header: "Balance to pay",
-            subHeader: "salary − advance − leave",
+            subHeader: "salary − advance − leave − loan",
             width: 150,
             align: "right",
             getValue: (r) => r.sum.balance,
@@ -200,28 +249,35 @@ interface Props {
     advances: Record<string, number>;
     attendance: Record<string, AttendanceStatus>;
     payments: Record<string, PaymentRecord>;
+    loanBook: LoanBook;
     month: Date;
     onOpen: (id: string) => void;
 }
 
-export default function SalarySheet({ employees, advances, attendance, payments, month, onOpen }: Props) {
+export default function SalarySheet({ employees, advances, attendance, payments, loanBook, month, onOpen }: Props) {
+    const [noteRow, setNoteRow] = useState<SalaryRow | null>(null);
     const weeks = useMemo(() => weeksOfMonth(month), [month]);
     const days = useMemo(() => daysOfMonth(month), [month]);
     const rows = useMemo<SalaryRow[]>(
         () =>
             employees.map((emp) => ({
                 emp,
-                sum: salarySummary(emp, advances, weeks, attendance, days),
+                sum: salarySummary(emp, advances, weeks, attendance, days, loanBook.deductionFor(emp.id, monthKey(month))),
+                loan: loanBook.of(emp.id),
                 paid: payments[`${emp.id}|${monthKey(month)}`],
             })),
-        [employees, advances, weeks, attendance, days, payments, month],
+        [employees, advances, weeks, attendance, days, payments, month, loanBook],
     );
-    const columns = useMemo(() => buildSalaryColumns(month, advances, onOpen), [month, advances, onOpen]);
+    const columns = useMemo(
+        () => buildSalaryColumns(month, advances, onOpen, setNoteRow),
+        [month, advances, onOpen],
+    );
 
     const handleEdit = (edits: CellEdit<SalaryRow>[]) => {
         const patches: Record<string, Partial<EmployeeInput>> = {};
         const adv: { key: string; amount: number | null }[] = [];
         const pay: PaymentEntry[] = [];
+        const loanCuts: LoanDeductionEntry[] = [];
         for (const { row, colId, text } of edits) {
             const id = row.emp.id;
             if (colId === "name") {
@@ -242,6 +298,23 @@ export default function SalarySheet({ employees, advances, attendance, payments,
                 } else if (t === "n" || t === "no" || t === "" || t === "pending") {
                     pay.push({ employeeId: id, month: monthKey(month), paid: false });
                 }
+            } else if (colId === "loanCut") {
+                const n = parseAmount(text);
+                if (n === undefined || (n !== null && n < 0)) {
+                    toast.error(`"${text}" isn't a valid amount.`);
+                } else {
+                    // This month's deduction may use whatever is still pending, plus what is already set for the month.
+                    const allowed = row.loan.pending + row.sum.loanDeduction;
+                    if ((n ?? 0) > allowed) {
+                        toast.error(
+                            allowed > 0
+                                ? `${row.emp.name}: only ${formatINR(allowed)} of loan is pending.`
+                                : `${row.emp.name} has no pending loan to deduct.`,
+                        );
+                    } else {
+                        loanCuts.push({ employeeId: id, month: monthKey(month), amount: n });
+                    }
+                }
             } else if (colId.startsWith("w:")) {
                 const n = parseAmount(text);
                 if (n !== undefined) adv.push({ key: pairKey(id, colId.slice(2)), amount: n });
@@ -249,6 +322,7 @@ export default function SalarySheet({ employees, advances, attendance, payments,
         }
         if (Object.keys(patches).length) staffActions.patchEmployees(patches);
         if (adv.length) staffActions.setAdvances(adv);
+        if (loanCuts.length) void staffActions.setLoanDeductions(loanCuts);
         if (pay.length) void staffActions.setPayments(pay);
     };
 
@@ -268,14 +342,38 @@ export default function SalarySheet({ employees, advances, attendance, payments,
     };
 
     return (
-        <SheetGrid
-            rows={rows}
-            columns={columns}
-            getRowId={(r) => r.emp.id}
-            onEdit={handleEdit}
-            onCellClick={handleClick}
-            formatStat={formatINR}
-            emptyMessage="No staff match your search."
-        />
+        <>
+            <SheetGrid
+                rows={rows}
+                columns={columns}
+                getRowId={(r) => r.emp.id}
+                onEdit={handleEdit}
+                onCellClick={handleClick}
+                formatStat={formatINR}
+                emptyMessage="No staff match your search."
+            />
+            <LoanNoteDialog
+                open={Boolean(noteRow)}
+                onOpenChange={(o) => !o && setNoteRow(null)}
+                title={noteRow ? `${noteRow.emp.name} · loan note` : ""}
+                description={
+                    noteRow
+                        ? `${formatINR(noteRow.sum.loanDeduction)} deducted in ${format(month, "MMMM yyyy")}. ${formatINR(noteRow.loan.pending)} still pending.`
+                        : ""
+                }
+                initialNote={noteRow ? loanBook.noteFor(noteRow.emp.id, monthKey(month)) : ""}
+                onSave={(note) => {
+                    if (!noteRow) return;
+                    void staffActions.setLoanDeductions([
+                        {
+                            employeeId: noteRow.emp.id,
+                            month: monthKey(month),
+                            amount: noteRow.sum.loanDeduction,
+                            note,
+                        },
+                    ]);
+                }}
+            />
+        </>
     );
 }

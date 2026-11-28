@@ -13,6 +13,9 @@ export interface PayslipInput {
     weeks: string[];
     advances: Record<string, number>;
     payment?: PaymentRecord;
+    /** Loan still owed after this month's recovery, and the admin's note on it. */
+    loanPending?: number;
+    loanNote?: string;
 }
 
 const inr = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
@@ -26,7 +29,7 @@ const LINE: [number, number, number] = [226, 232, 240];
 
 export async function downloadPayslip(input: PayslipInput): Promise<void> {
     const { jsPDF } = await import("jspdf"); // loaded only when someone asks for a payslip
-    const { emp, month, summary, attendance, weeks, advances, payment } = input;
+    const { emp, month, summary, attendance, weeks, advances, payment, loanPending = 0, loanNote = "" } = input;
     const doc = new jsPDF({ unit: "mm", format: "a4" });
     const W = 210;
     const M = 16;
@@ -184,7 +187,22 @@ export async function downloadPayslip(input: PayslipInput): Promise<void> {
         `- ${rs(summary.leaveDeduction)}`,
         summary.leaveDeduction ? [185, 28, 28] : INK,
     );
-    line("Total deductions", `- ${rs(summary.advanceTotal + summary.leaveDeduction)}`, MUTED);
+    if (summary.loanDeduction > 0) {
+        line("Loan recovery", `- ${rs(summary.loanDeduction)}`, [185, 28, 28]);
+        if (loanNote) {
+            y += 5;
+            text(loanNote.slice(0, 90), M + 3, y, { size: 8, color: MUTED });
+        }
+    }
+    line(
+        "Total deductions",
+        `- ${rs(summary.advanceTotal + summary.leaveDeduction + summary.loanDeduction)}`,
+        MUTED,
+    );
+    if (summary.loanDeduction > 0 || loanPending > 0) {
+        y += 5;
+        text(`Loan balance still pending: ${rs(loanPending)}`, M + 3, y, { size: 8.5, color: MUTED });
+    }
 
     // Net pay
     y += 10;

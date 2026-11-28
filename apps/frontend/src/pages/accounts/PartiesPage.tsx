@@ -1,12 +1,16 @@
 // src/pages/accounts/PartiesPage.tsx — Creditors (to pay) / Debtors (to collect): a clear list, grouped by urgency.
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, Download, LayoutList, Plus, Radio, Search, Table2, X } from "lucide-react";
+import { ChevronDown, Download, FileSpreadsheet, FileText, LayoutList, Plus, Radio, Search, Table2, X } from "lucide-react";
+import { toast } from "sonner";
+import { roleLabel } from "@robago/shared";
+import { useAuth } from "@/context/AuthProvider";
 import { Popover } from "radix-ui";
 import type { AccountDTO, AccountKind } from "@robago/shared";
 import { Button } from "@/components/ui/button";
 import GlassCard from "@/components/dashboard/GlassCard";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isOverdue, money } from "@/lib/accounts/format";
+import { downloadPartiesPdf, downloadPartiesXlsx } from "@/lib/accounts/exportFiles";
 import { useAccounts, useAccountsSummary } from "@/lib/accounts/store";
 import { cn } from "@/lib/utils";
 import { useAccountsContext } from "./accountsContext";
@@ -42,6 +46,8 @@ function sorter(sort: Sort) {
 
 export default function PartiesPage({ kind }: { kind: AccountKind }) {
     const { openAccount, openEntry, openReminder, addAccount } = useAccountsContext();
+    const { user } = useAuth();
+    const issuer = user ? { name: user.name, role: roleLabel(user.role) } : null;
     const creditor = kind === "creditor";
     const [filter, setFilter] = useState<Filter>("all");
     const [sort, setSort] = useState<Sort>("balance");
@@ -128,6 +134,24 @@ export default function PartiesPage({ kind }: { kind: AccountKind }) {
         ["pending", "Pending"],
         ["settled", "Settled"],
     ];
+
+    // What the exported file says about the list: the same filters the person is looking at.
+    const filterNote = [
+        filter !== "all" ? FILTERS.find(([id]) => id === filter)?.[1] : "",
+        query.trim() ? `search "${query.trim()}"` : "",
+        archived ? "including archived" : "",
+    ]
+        .filter(Boolean)
+        .join(" · ");
+    const exportAs = (what: "PDF" | "Excel") => async () => {
+        if (!visible.length) return toast.error("There's nothing to export in this list.");
+        try {
+            if (what === "PDF") await downloadPartiesPdf(kind, visible, filterNote, issuer);
+            else await downloadPartiesXlsx(kind, visible, filterNote, issuer);
+        } catch {
+            toast.error(`Couldn't create the ${what} file. Please try again.`);
+        }
+    };
 
     const exportCsv = () => {
         const header = "Name,Group,Due date,Total,Paid,Pending,Last payment";
@@ -373,12 +397,28 @@ export default function PartiesPage({ kind }: { kind: AccountKind }) {
                                     sideOffset={8}
                                     className="z-50 w-60 rounded-2xl border bg-popover p-2 shadow-xl"
                                 >
+                                    <p className="px-3 pt-1.5 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                                        Download this list
+                                    </p>
+                                    <button
+                                        onClick={() => void exportAs("PDF")()}
+                                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm hover:bg-muted"
+                                    >
+                                        <FileText className="size-4 text-muted-foreground" /> PDF
+                                    </button>
+                                    <button
+                                        onClick={() => void exportAs("Excel")()}
+                                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm hover:bg-muted"
+                                    >
+                                        <FileSpreadsheet className="size-4 text-muted-foreground" /> Excel (.xlsx)
+                                    </button>
                                     <button
                                         onClick={exportCsv}
                                         className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm hover:bg-muted"
                                     >
-                                        <Download className="size-4 text-muted-foreground" /> Download as CSV
+                                        <Download className="size-4 text-muted-foreground" /> CSV
                                     </button>
+                                    <div className="my-1 border-t" />
                                     <label className="flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm hover:bg-muted">
                                         <input
                                             type="checkbox"

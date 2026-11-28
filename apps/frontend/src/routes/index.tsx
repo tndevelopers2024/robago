@@ -1,6 +1,6 @@
 // src/routes/index.tsx
 /* eslint-disable react-refresh/only-export-components */
-import { lazy, Suspense } from "react";
+import { lazy } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import AppLayout from "@/layouts/AppLayout";
 import AuthLayout from "@/layouts/AuthLayout";
@@ -8,7 +8,6 @@ import RootLayout from "@/layouts/RootLayout";
 import ProtectedRoute from "./ProtectedRoutes";
 import PermissionRoute from "./PermissionRoute";
 import { Permission } from "@robago/shared";
-import { Skeleton } from "@/components/ui/skeleton";
 
 const LoginPage = lazy(() => import("@/pages/auth/LoginPage"));
 const DashboardPage = lazy(() => import("@/pages/DashboardPage"));
@@ -27,6 +26,8 @@ const StaffLayout = lazy(() => import("@/pages/staff/StaffLayout"));
 const SalaryPage = lazy(() => import("@/pages/staff/SalaryPage"));
 const AttendancePage = lazy(() => import("@/pages/staff/AttendancePage"));
 const PeoplePage = lazy(() => import("@/pages/staff/PeoplePage"));
+const LoansPage = lazy(() => import("@/pages/staff/LoansPage"));
+const PaymentsPage = lazy(() => import("@/pages/crm/PaymentsPage"));
 const InventoryListPage = lazy(() => import("@/pages/inventory/InventoryListPage"));
 const InventoryAlertsPage = lazy(() => import("@/pages/inventory/InventoryAlertsPage"));
 const InventoryDetailPage = lazy(() => import("@/pages/inventory/InventoryDetailPage"));
@@ -39,19 +40,9 @@ const ProductionUnitsPage = lazy(() => import("@/pages/manage/ProductionUnitsPag
 const UsersPage = lazy(() => import("@/pages/manage/UsersPage"));
 const NotFoundPage = lazy(() => import("@/pages/NotFound"));
 
-const PageFallback = () => (
-    <div className="space-y-4 p-8">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-64 w-full rounded-2xl" />
-    </div>
-);
-
+/** Pages are loaded lazily; the one persistent loading boundary lives in RootLayout, so there is nothing to wrap here. */
 function withSuspense(Component: React.LazyExoticComponent<() => React.JSX.Element>) {
-    return (
-        <Suspense fallback={<PageFallback />}>
-            <Component />
-        </Suspense>
-    );
+    return <Component />;
 }
 
 export const router = createBrowserRouter([
@@ -80,6 +71,7 @@ export const router = createBrowserRouter([
                                         { index: true, element: <Navigate to="salary" replace /> },
                                         { path: "salary", element: withSuspense(SalaryPage) },
                                         { path: "attendance", element: withSuspense(AttendancePage) },
+                                        { path: "loans", element: withSuspense(LoansPage) },
                                         { path: "people", element: withSuspense(PeoplePage) },
                                     ],
                                 },
@@ -122,6 +114,7 @@ export const router = createBrowserRouter([
                                 children: [
                                     { path: "crm", element: <Navigate to="schools" replace /> },
                                     { path: "crm/schools", element: withSuspense(SchoolsPage) },
+                                    { path: "crm/payments", element: withSuspense(PaymentsPage) },
                                 ],
                             },
                             {

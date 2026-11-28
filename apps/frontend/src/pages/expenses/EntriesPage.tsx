@@ -67,7 +67,7 @@ export default function EntriesPage() {
                 subHeader: "click · type to edit",
                 width: 150,
                 sticky: true,
-                editable: true,
+                editable: (r) => !r.e.auto,
                 getValue: (r) => r.e.date,
                 render: (r) => <span className="font-medium">{format(parseISO(r.e.date), "EEE, d MMM")}</span>,
                 footer: (rs) => <span className="text-muted-foreground">Total · {rs.length} entries</span>,
@@ -91,7 +91,7 @@ export default function EntriesPage() {
                 label: "Item",
                 header: "Item",
                 width: 220,
-                editable: true,
+                editable: (r) => !r.e.auto,
                 getValue: (r) => r.item?.name ?? "(removed item)",
                 render: (r) => <span className="font-semibold">{r.item?.name ?? "(removed item)"}</span>,
             },
@@ -101,7 +101,7 @@ export default function EntriesPage() {
                 header: "Amount",
                 width: 140,
                 align: "right",
-                editable: true,
+                editable: (r) => !r.e.auto,
                 getValue: (r) => r.e.amount,
                 render: (r) => <span className="font-semibold">{rupees(r.e.amount)}</span>,
                 footer: (rs) => rupees(rs.reduce((s, r) => s + r.e.amount, 0)),
@@ -111,7 +111,7 @@ export default function EntriesPage() {
                 label: "Note",
                 header: "Note",
                 width: 280,
-                editable: true,
+                editable: (r) => !r.e.auto,
                 getValue: (r) => r.e.note,
                 render: (r) => <span className="text-muted-foreground">{r.e.note}</span>,
             },
@@ -122,31 +122,39 @@ export default function EntriesPage() {
                 width: 64,
                 align: "center",
                 getValue: () => null,
-                render: (r) => (
-                    <button
-                        type="button"
-                        aria-label="Delete expense"
-                        onMouseDown={(ev) => ev.stopPropagation()}
-                        onClick={() => {
-                            void expenseActions.deleteExpense(r.e);
-                            toast(`Deleted ${rupees(r.e.amount)} · ${r.item?.name ?? "expense"}`, {
-                                action: {
-                                    label: "Undo",
-                                    onClick: () =>
-                                        void expenseActions.addExpense({
-                                            date: r.e.date,
-                                            itemId: r.e.itemId,
-                                            amount: r.e.amount,
-                                            note: r.e.note || undefined,
-                                        }),
-                                },
-                            });
-                        }}
-                        className="grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-danger-soft hover:text-destructive"
-                    >
-                        <Trash2 className="size-4" />
-                    </button>
-                ),
+                render: (r) =>
+                    r.e.auto ? (
+                        <span
+                            title="Worked out automatically from the Staff page"
+                            className="text-[10px] font-semibold tracking-wide text-primary uppercase"
+                        >
+                            Auto
+                        </span>
+                    ) : (
+                        <button
+                            type="button"
+                            aria-label="Delete expense"
+                            onMouseDown={(ev) => ev.stopPropagation()}
+                            onClick={() => {
+                                void expenseActions.deleteExpense(r.e);
+                                toast(`Deleted ${rupees(r.e.amount)} · ${r.item?.name ?? "expense"}`, {
+                                    action: {
+                                        label: "Undo",
+                                        onClick: () =>
+                                            void expenseActions.addExpense({
+                                                date: r.e.date,
+                                                itemId: r.e.itemId,
+                                                amount: r.e.amount,
+                                                note: r.e.note || undefined,
+                                            }),
+                                    },
+                                });
+                            }}
+                            className="grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-danger-soft hover:text-destructive"
+                        >
+                            <Trash2 className="size-4" />
+                        </button>
+                    ),
             },
         ],
         [],
@@ -154,6 +162,7 @@ export default function EntriesPage() {
 
     const handleEdit = (edits: CellEdit<Row>[]) => {
         for (const { row, colId, text } of edits) {
+            if (row.e.auto) continue; // staff salaries are calculated, never edited here
             if (colId === "date") {
                 const iso = parseDateInput(text, month);
                 if (iso) void expenseActions.updateExpense(row.e, { date: iso });

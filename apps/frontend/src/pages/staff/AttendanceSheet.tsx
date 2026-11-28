@@ -49,7 +49,7 @@ export default function AttendanceSheet({ employees, attendance, month }: Props)
                 getValue: (r) => r.emp.name,
                 render: (r) => (
                     <span className="flex items-center gap-2">
-                        <EmployeeAvatar name={r.emp.name} className="size-6 text-[9px]" />
+                        <EmployeeAvatar name={r.emp.name} emp={r.emp} className="size-6 text-[9px]" />
                         <span
                             className={cn(
                                 "truncate font-semibold",

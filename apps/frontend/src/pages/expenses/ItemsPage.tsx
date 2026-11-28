@@ -121,6 +121,29 @@ function ItemRow({ item, amount, monthLabel }: { item: ExpenseItemDTO; amount: n
         }
     };
 
+    if (item.system) {
+        // Maintained by Robago: shows what it came to, with nothing to rename, archive or delete.
+        return (
+            <li className="flex items-center gap-2 bg-muted/30 px-4 py-2.5">
+                <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                    {item.name}
+                    <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary uppercase">
+                        Automatic · from Staff
+                    </span>
+                </span>
+                <span className="shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+                    {amount > 0 ? (
+                        <>
+                            <b className="text-sm font-semibold text-foreground">{rupees(amount)}</b> in {monthLabel}
+                        </>
+                    ) : (
+                        "—"
+                    )}
+                </span>
+            </li>
+        );
+    }
+
     return (
         <li className={cn("flex items-center gap-2 px-4 py-2.5", !item.active && "bg-muted/30")}>
             {editing ? (

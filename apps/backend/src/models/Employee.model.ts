@@ -6,6 +6,9 @@ import { PhoneStatus } from "@robago/shared";
 // accounts): most employees never log in.
 const employeeSchema = new Schema(
     {
+        // Unique, human-friendly ID ("EMP-001"). Assigned by the server; no default on purpose so
+        // the sparse unique index ignores any not-yet-backfilled legacy rows.
+        employeeCode: { type: String, unique: true, sparse: true },
         name: { type: String, required: true, trim: true },
         designation: { type: String, default: "" },
         department: { type: String, default: "" },
@@ -22,6 +25,11 @@ const employeeSchema = new Schema(
         ifsc: { type: String, default: "" },
         upi: { type: String, default: "" },
         notes: { type: String, default: "" },
+        // Uploaded documents live in EmployeeFile; these just say whether one exists. A version of
+        // 0 means none, otherwise it changes on every upload (used to refresh browser caches).
+        photoVersion: { type: Number, default: 0 },
+        aadhaarFileVersion: { type: Number, default: 0 },
+        aadhaarFileType: { type: String, default: "" },
         monthlySalary: { type: Number, default: 0, min: 0 },
         active: { type: Boolean, default: true, index: true },
     },

@@ -4,7 +4,9 @@ import request from "supertest";
 import {
     advanceEntrySchema,
     createEmployeeSchema,
+    createLoanSchema,
     isoDateSchema,
+    loanDeductionEntrySchema,
     ledgerQuerySchema,
     paymentEntrySchema,
     updateEmployeeSchema,
@@ -123,5 +125,74 @@ describe("staff shared schemas", () => {
     it("ledger month must be YYYY-MM", () => {
         expect(ledgerQuerySchema.safeParse({ month: "2026-11" }).success).toBe(true);
         expect(ledgerQuerySchema.safeParse({ month: "2026-1" }).success).toBe(false);
+    });
+});
+
+describe("employee documents (photo / Aadhaar) & employee ID", () => {
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+
+    it("detects the real file type from the bytes, not the header", async () => {
+        const { detectFileType } = await import("./utils/fileSignature.js");
+        expect(detectFileType(png)).toBe("image/png");
+        expect(detectFileType(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBe("image/jpeg");
+        expect(detectFileType(Buffer.from("%PDF-1.7 ..."))).toBe("application/pdf");
+        expect(detectFileType(Buffer.from("<script>alert(1)</script>"))).toBeNull();
+    });
+
+    it("requires login and the staff permission for file routes", async () => {
+        const { app, user } = await appAndTokens();
+        const id = "507f1f77bcf86cd799439011";
+        expect((await request(app).get(`/api/v1/staff/${id}/files/photo`)).status).toBe(401);
+        const res = await request(app)
+            .put(`/api/v1/staff/${id}/files/photo`)
+            .set("Authorization", `Bearer ${user}`)
+            .set("Content-Type", "image/png")
+            .send(png);
+        expect(res.status).toBe(403);
+    });
+
+    it("rejects an unknown document kind", async () => {
+        const { app, admin } = await appAndTokens();
+        const res = await request(app)
+            .get("/api/v1/staff/507f1f77bcf86cd799439011/files/passport")
+            .set("Authorization", `Bearer ${admin}`);
+        expect(res.status).toBe(404);
+    });
+
+    it("never accepts an employee ID or file version from the client", () => {
+        const parsed = createEmployeeSchema.parse({ name: "A", employeeCode: "EMP-999", photoVersion: 5 });
+        expect(parsed).toEqual({ name: "A" });
+    });
+});
+
+describe("loans & monthly loan deductions", () => {
+    const employeeId = "507f1f77bcf86cd799439011";
+
+    it("locks every loan route to admins", async () => {
+        const { app, user } = await appAndTokens();
+        for (const [method, path] of [
+            ["get", "/api/v1/staff/loans"],
+            ["post", "/api/v1/staff/loans"],
+            ["put", "/api/v1/staff/loan-deductions"],
+        ] as const) {
+            expect((await request(app)[method](path)).status).toBe(401);
+            expect((await request(app)[method](path).set("Authorization", `Bearer ${user}`)).status).toBe(403);
+        }
+    });
+
+    it("rejects a zero or negative loan, and a bad date", () => {
+        const base = { employeeId, date: "2026-11-01", amount: 30000 };
+        expect(createLoanSchema.safeParse(base).success).toBe(true);
+        expect(createLoanSchema.safeParse({ ...base, amount: 0 }).success).toBe(false);
+        expect(createLoanSchema.safeParse({ ...base, amount: -5 }).success).toBe(false);
+        expect(createLoanSchema.safeParse({ ...base, date: "2026-02-31" }).success).toBe(false);
+    });
+
+    it("a deduction may be cleared (null) but not negative", () => {
+        const base = { employeeId, month: "2026-11" };
+        expect(loanDeductionEntrySchema.safeParse({ ...base, amount: 2000, note: "first" }).success).toBe(true);
+        expect(loanDeductionEntrySchema.safeParse({ ...base, amount: null }).success).toBe(true);
+        expect(loanDeductionEntrySchema.safeParse({ ...base, amount: -1 }).success).toBe(false);
+        expect(loanDeductionEntrySchema.safeParse({ ...base, month: "2026-13", amount: 1 }).success).toBe(false);
     });
 });

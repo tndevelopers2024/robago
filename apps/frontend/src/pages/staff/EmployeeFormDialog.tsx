@@ -15,7 +15,10 @@ import { Switch } from "@/components/ui/switch";
 import { parseAmount } from "@/lib/staff/calc";
 import { staffActions, useEmployees } from "@/lib/staff/staffStore";
 import { getErrorMessage } from "@/lib/errors";
+import { toast } from "sonner";
 import type { EmployeeInput, PhoneStatus } from "@/lib/staff/types";
+import { NO_DOCUMENT_CHANGE, type DocumentChange } from "@/lib/staff/employeeFiles";
+import EmployeeDocumentField from "./EmployeeDocumentField";
 
 const EMPTY: EmployeeInput = {
     name: "",
@@ -78,11 +81,14 @@ function FormBody({
     const existing = employees.find((e) => e.id === employeeId);
     const [form, setForm] = useState<EmployeeInput>(() => {
         if (!existing) return EMPTY;
-        const { id: _id, ...rest } = existing;
-        void _id;
+        // Keep only the editable fields — the id, employee ID and file versions are server-managed.
+        const { id, employeeCode, photoVersion, aadhaarFileVersion, aadhaarFileType, ...rest } = existing;
+        void [id, employeeCode, photoVersion, aadhaarFileVersion, aadhaarFileType];
         return rest;
     });
     const [salaryText, setSalaryText] = useState(existing ? String(existing.monthlySalary || "") : "");
+    const [photo, setPhoto] = useState<DocumentChange>(NO_DOCUMENT_CHANGE);
+    const [aadhaarFile, setAadhaarFile] = useState<DocumentChange>(NO_DOCUMENT_CHANGE);
     const [error, setError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
 
@@ -106,6 +112,23 @@ function FormBody({
             const saved = existing
                 ? await staffActions.updateEmployee(existing.id, payload)
                 : await staffActions.addEmployee(payload);
+            // The employee is saved at this point; documents upload against their id. A failed upload must
+            // not lose the employee (or tempt a second "Add" that would create a duplicate), so report it separately.
+            const failed: string[] = [];
+            for (const [kind, label, change] of [
+                ["photo", "photo", photo],
+                ["aadhaar", "Aadhaar card", aadhaarFile],
+            ] as const) {
+                try {
+                    if (change.file) await staffActions.uploadFile(saved.id, kind, change.file);
+                    else if (change.remove) await staffActions.removeFile(saved.id, kind);
+                } catch (err) {
+                    failed.push(`${label} (${getErrorMessage(err, "upload failed")})`);
+                }
+            }
+            if (failed.length) {
+                toast.error(`${saved.name} was saved, but the ${failed.join(" and ")} could not be saved. Open their profile and try again.`);
+            }
             onSaved?.(saved.id);
             onOpenChange(false);
         } catch (err) {
@@ -127,7 +150,15 @@ function FormBody({
 
                 <div className="space-y-6 px-5 py-5">
                     <Group title="Work">
-                        <Field label="Full name *" className="sm:col-span-2">
+                        <Field label="Employee ID">
+                            <Input
+                                value={existing?.employeeCode || "Assigned automatically when saved"}
+                                readOnly
+                                disabled
+                                className="font-mono"
+                            />
+                        </Field>
+                        <Field label="Full name *">
                             <Input
                                 value={form.name}
                                 onChange={(e) => set("name", e.target.value)}
@@ -225,6 +256,25 @@ function FormBody({
                                 onChange={(e) => set("aadhaar", e.target.value)}
                             />
                         </Field>
+                    </Group>
+
+                    <Group title="Documents">
+                        <EmployeeDocumentField
+                            kind="photo"
+                            label="Passport-size photo"
+                            hint="JPG, PNG or WebP. Resized automatically."
+                            employee={existing}
+                            value={photo}
+                            onChange={setPhoto}
+                        />
+                        <EmployeeDocumentField
+                            kind="aadhaar"
+                            label="Aadhaar card"
+                            hint="Photo or scan (JPG, PNG, WebP) or a PDF, up to 3 MB."
+                            employee={existing}
+                            value={aadhaarFile}
+                            onChange={setAadhaarFile}
+                        />
                     </Group>
 
                     <Group title="Bank & payment">

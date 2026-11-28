@@ -50,7 +50,7 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
         .toUpperCase();
 
     return (
-        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/60 bg-background/80 px-3 backdrop-blur-xl sm:h-16 sm:px-6">
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/60 bg-background px-3 sm:h-16 sm:px-6">
             <div className="flex min-w-0 items-center gap-2 sm:gap-3">
                 <SidebarTrigger className="size-9 shrink-0 text-foreground/70" />
                 <div className="min-w-0 leading-tight">

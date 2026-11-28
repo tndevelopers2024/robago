@@ -12,7 +12,7 @@ import { EmployeeAvatar } from "./staffUi";
 import { ATTENDANCE_STYLE } from "./staffUi";
 
 export default function PeoplePage() {
-    const { employees, advances, attendance, payments, month, openEmployee, editEmployee, addEmployee } =
+    const { employees, advances, attendance, payments, loanBook, month, openEmployee, editEmployee, addEmployee } =
         useStaffContext();
     const wide = useMediaQuery("(min-width: 1024px)");
     const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -35,7 +35,7 @@ export default function PeoplePage() {
                 </div>
                 <ul className="scrollbar-thin max-h-[70dvh] divide-y overflow-y-auto lg:max-h-[calc(100dvh-11rem)]">
                     {employees.map((emp) => {
-                        const sum = salarySummary(emp, advances, weeks, attendance, days);
+                        const sum = salarySummary(emp, advances, weeks, attendance, days, loanBook.deductionFor(emp.id, monthKey(month)));
                         const today = attendance[pairKey(emp.id, todayIso)];
                         const selected = wide && current?.id === emp.id;
                         const subtitle = [emp.designation, emp.department].filter(Boolean).join(" · ");
@@ -51,7 +51,7 @@ export default function PeoplePage() {
                                         !emp.active && "opacity-55",
                                     )}
                                 >
-                                    <EmployeeAvatar name={emp.name} className="size-10 text-xs" />
+                                    <EmployeeAvatar name={emp.name} emp={emp} className="size-10 text-xs" />
                                     <div className="min-w-0 flex-1">
                                         <p className="flex items-center gap-1.5 truncate text-sm font-semibold">
                                             {emp.name}
@@ -67,7 +67,9 @@ export default function PeoplePage() {
                                             )}
                                         </p>
                                         <p className="truncate text-xs text-muted-foreground">
-                                            {subtitle || (emp.active ? "No designation yet" : "Inactive")}
+                                            {[emp.employeeCode, subtitle || (emp.active ? "No designation yet" : "Inactive")]
+                                                .filter(Boolean)
+                                                .join(" · ")}
                                         </p>
                                     </div>
                                     <div className="shrink-0 text-right">
@@ -105,6 +107,7 @@ export default function PeoplePage() {
                     emp={current}
                     month={month}
                     advances={advances}
+                    loanBook={loanBook}
                     attendance={attendance}
                     payment={payments[`${current.id}|${monthKey(month)}`]}
                     onEdit={() => editEmployee(current.id)}

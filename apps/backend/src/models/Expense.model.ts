@@ -11,6 +11,8 @@ const expenseItemSchema = new Schema(
         nameKey: { type: String, required: true },
         type: { type: String, enum: Object.values(ExpenseType), required: true },
         active: { type: Boolean, default: true },
+        // The automatic staff-salary head. Nobody can type into, rename, archive or delete it.
+        system: { type: Boolean, default: false },
     },
     { timestamps: true },
 );

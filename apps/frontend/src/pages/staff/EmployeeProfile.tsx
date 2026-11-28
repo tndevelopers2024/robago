@@ -6,8 +6,11 @@ import { format, getDay, parseISO } from "date-fns";
 import {
     BadgeIndianRupee,
     CalendarDays,
+    HandCoins,
     Droplet,
+    Eye,
     FileDown,
+    FileText,
     Home,
     IdCard,
     Landmark,
@@ -33,13 +36,17 @@ import {
     parseAmount,
     salarySummary,
     weeksOfMonth,
+    type LoanBook,
 } from "@/lib/staff/calc";
 import { monthKey, staffActions } from "@/lib/staff/staffStore";
 import { downloadPayslip } from "@/lib/staff/payslip";
+import { openEmployeeFile } from "@/lib/staff/employeeFiles";
 import { Switch } from "@/components/ui/switch";
 import { ATTENDANCE_LABEL, type AttendanceStatus, type Employee, type PaymentRecord } from "@/lib/staff/types";
 import { cn } from "@/lib/utils";
 import { ATTENDANCE_STYLE, EmployeeAvatar, PhonePill, UsageBar } from "./staffUi";
+import LoanLedgerDialog from "./LoanLedgerDialog";
+import { DetailTabs, type DetailTab } from "@/components/shared/DetailDialog";
 
 /** Click order on the calendar: blank → Present → Absent → Half day → Leave → blank. */
 const CYCLE: (AttendanceStatus | null)[] = [null, "P", "A", "H", "L"];
@@ -48,13 +55,14 @@ interface Props {
     emp: Employee;
     month: Date;
     advances: Record<string, number>;
+    loanBook: LoanBook;
     attendance: Record<string, AttendanceStatus>;
     /** Set when this month's salary has been marked paid. */
     payment?: PaymentRecord;
     onEdit: () => void;
     onClose?: () => void;
     /** `panel`: two columns inside the page. `drawer`: one column inside the slide-out. */
-    variant?: "panel" | "drawer";
+    variant?: "panel" | "drawer" | "dialog";
     /** Heading element, so the drawer can supply an accessible dialog title. */
     title?: (name: string) => ReactNode;
 }
@@ -63,6 +71,7 @@ export default function EmployeeProfile({
     emp,
     month,
     advances,
+    loanBook,
     attendance,
     payment,
     onEdit,
@@ -72,11 +81,13 @@ export default function EmployeeProfile({
 }: Props) {
     const weeks = useMemo(() => weeksOfMonth(month), [month]);
     const days = useMemo(() => daysOfMonth(month), [month]);
-    const sum = salarySummary(emp, advances, weeks, attendance, days);
+    const paymentMonth = monthKey(month);
+    const loan = loanBook.of(emp.id);
+    const sum = salarySummary(emp, advances, weeks, attendance, days, loanBook.deductionFor(emp.id, paymentMonth));
     const att = attendanceSummary(emp, attendance, days);
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [downloading, setDownloading] = useState(false);
-    const paymentMonth = monthKey(month);
+    const [loanOpen, setLoanOpen] = useState(false);
 
     const togglePaid = (paid: boolean) =>
         void staffActions.setPayments([
@@ -88,7 +99,7 @@ export default function EmployeeProfile({
     const payslip = async () => {
         setDownloading(true);
         try {
-            await downloadPayslip({ emp, month, summary: sum, attendance: att, weeks, advances, payment });
+            await downloadPayslip({ emp, month, summary: sum, attendance: att, weeks, advances, payment, loanNote: loanBook.noteFor(emp.id, paymentMonth), loanPending: loan.pending });
         } catch {
             toast.error("Couldn't create the payslip. Please try again.");
         } finally {
@@ -96,7 +107,7 @@ export default function EmployeeProfile({
         }
     };
 
-    const wide = variant === "panel";
+    const wide = variant !== "drawer";
     const monthLabel = format(month, "MMMM yyyy");
     const subtitle = [emp.designation, emp.department].filter(Boolean).join(" · ");
     const leading = days[0] ? (getDay(days[0]) + 6) % 7 : 0; // Monday-first offset
@@ -118,6 +129,11 @@ export default function EmployeeProfile({
                             label={`Less: leave (${formatNumber(sum.leaveDays)} ${sum.leaveDays === 1 ? "day" : "days"} × ${formatINR(Math.round(sum.perDay))})`}
                             value={`− ${formatINR(sum.leaveDeduction)}`}
                             tone={sum.leaveDeduction ? "bad" : undefined}
+                        />
+                        <Line
+                            label="Less: loan recovery"
+                            value={`− ${formatINR(sum.loanDeduction)}`}
+                            tone={sum.loanDeduction ? "bad" : undefined}
                         />
                         <div className="mt-2 flex items-center justify-between border-t pt-2 text-base font-bold">
                             <span>Balance to pay</span>
@@ -275,8 +291,68 @@ export default function EmployeeProfile({
                 />
                 <Detail icon={Droplet} label="Blood group" value={emp.bloodGroup} />
                 <Detail icon={Home} label="Address" value={emp.address} />
-                <Detail icon={IdCard} label="Aadhaar" value={emp.aadhaar} />
+                <Detail icon={IdCard} label="Aadhaar number" value={emp.aadhaar} />
+                <div className="flex items-center gap-3 px-3 py-2.5">
+                    <FileText className="size-4 shrink-0 text-muted-foreground" />
+                    <dt className="w-32 shrink-0 text-muted-foreground">Aadhaar card</dt>
+                    <dd className="min-w-0 flex-1">
+                        {emp.aadhaarFileVersion > 0 ? (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="gap-1.5"
+                                onClick={() =>
+                                    openEmployeeFile(emp.id, "aadhaar").catch((err) =>
+                                        toast.error(getErrorMessage(err, "Couldn't open the file.")),
+                                    )
+                                }
+                            >
+                                <Eye className="size-3.5" /> View document
+                            </Button>
+                        ) : (
+                            <span className="text-muted-foreground/60">Not uploaded</span>
+                        )}
+                    </dd>
+                </div>
             </dl>
+        </Card>
+    );
+
+    const loanCard = (
+        <Card icon={HandCoins} title="Loan">
+            <div className="grid grid-cols-3 gap-2 text-sm">
+                <div className="rounded-xl bg-muted/50 p-3">
+                    <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">Given</p>
+                    <p className="font-heading mt-1 truncate font-semibold tabular-nums">{formatINR(loan.given)}</p>
+                </div>
+                <div className="rounded-xl bg-muted/50 p-3">
+                    <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">Deducted</p>
+                    <p className="font-heading mt-1 truncate font-semibold text-success tabular-nums">
+                        {formatINR(loan.deducted)}
+                    </p>
+                </div>
+                <div className="rounded-xl bg-muted/50 p-3">
+                    <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">Pending</p>
+                    <p
+                        className={cn(
+                            "font-heading mt-1 truncate font-semibold tabular-nums",
+                            loan.pending > 0 && "text-warning",
+                        )}
+                    >
+                        {formatINR(loan.pending)}
+                    </p>
+                </div>
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+                The amount to recover each month is entered on the Salary sheet (Loan deduction column).
+            </p>
+            <Button variant="outline" size="sm" className="mt-3 gap-1.5" onClick={() => setLoanOpen(true)}>
+                <HandCoins className="size-3.5" /> {loan.given ? "Loan history & notes" : "Give a loan"}
+            </Button>
+            <LoanLedgerDialog
+                employee={loanOpen ? { id: emp.id, name: emp.name } : null}
+                onOpenChange={setLoanOpen}
+            />
         </Card>
     );
 
@@ -338,25 +414,28 @@ export default function EmployeeProfile({
         </Card>
     );
 
-    return (
-        <div className={cn("space-y-4", !wide && "p-4")}>
-            {/* Hero */}
+    const hero = (
             <div
                 className={cn(
                     "relative overflow-hidden bg-sidebar text-white",
-                    wide ? "rounded-2xl p-6" : "rounded-2xl p-5",
+                    // In the big pop-up the hero is the full-width header (room on the right for the close button).
+                    variant === "dialog" ? "px-5 py-5 sm:px-6 sm:pr-14" : wide ? "rounded-2xl p-6" : "rounded-2xl p-5",
                 )}
             >
                 <div className="pointer-events-none absolute -top-20 -right-12 size-64 rounded-full bg-brand/30 blur-3xl" />
                 <div className="relative flex flex-wrap items-start gap-4">
-                    <EmployeeAvatar name={emp.name} className="size-16 text-xl ring-2 ring-white/20" />
+                    <EmployeeAvatar name={emp.name} emp={emp} className="size-16 text-xl ring-2 ring-white/20" />
                     <div className="min-w-0 flex-1">
                         {title ? (
                             title(emp.name)
                         ) : (
                             <h2 className="font-heading truncate text-2xl font-semibold text-white">{emp.name}</h2>
                         )}
-                        <p className="truncate text-sm text-white/60">{subtitle || "Add designation & department"}</p>
+                        <p className="truncate text-sm text-white/60">
+                            {emp.employeeCode && <span className="font-mono text-white/80">{emp.employeeCode}</span>}
+                            {emp.employeeCode && " · "}
+                            {subtitle || "Add designation & department"}
+                        </p>
                         <div className="mt-2.5 flex flex-wrap items-center gap-2">
                             <PhonePill status={emp.phoneStatus} />
                             <span
@@ -417,8 +496,47 @@ export default function EmployeeProfile({
                     />
                 </div>
             </div>
+    );
+
+    if (variant === "dialog") {
+        const tabs: DetailTab[] = [
+            {
+                id: "pay",
+                label: "Pay",
+                icon: Wallet,
+                alert: sum.balance < 0,
+                content: <div className="mx-auto max-w-4xl">{pay}</div>,
+            },
+            {
+                id: "loan",
+                label: "Loan",
+                icon: HandCoins,
+                badge: loan.pending > 0 ? formatINR(loan.pending) : undefined,
+                content: <div className="mx-auto max-w-2xl">{loanCard}</div>,
+            },
+            { id: "attendance", label: "Attendance", icon: CalendarDays, content: <div className="mx-auto max-w-4xl">{attendanceCard}</div> },
+            {
+                id: "details",
+                label: "Details & bank",
+                icon: IdCard,
+                content: (
+                    <div className="mx-auto grid max-w-4xl items-start gap-4 lg:grid-cols-2">
+                        {details}
+                        {bank}
+                    </div>
+                ),
+            },
+        ];
+        return <DetailTabs header={hero} tabs={tabs} />;
+    }
+
+    return (
+        <div className={cn("space-y-4", !wide && "p-4")}>
+            {/* Hero */}
+            {hero}
 
             {pay}
+            {loanCard}
             <div className="grid items-start gap-4 xl:grid-cols-2">
                 {details}
                 {bank}

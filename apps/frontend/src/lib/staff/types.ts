@@ -20,8 +20,11 @@ export const ATTENDANCE_VALUE: Record<AttendanceStatus, number> = {
 
 /** An employee as the API returns it. */
 export type Employee = EmployeeDTO;
-/** Every editable employee field (everything except the id). */
-export type EmployeeInput = Omit<EmployeeDTO, "id">;
+/** Every editable employee field (everything except the id and the server-managed fields). */
+export type EmployeeInput = Omit<
+    EmployeeDTO,
+    "id" | "employeeCode" | "photoVersion" | "aadhaarFileVersion" | "aadhaarFileType"
+>;
 
 /** The staff data the screens work with, merged from the employee list and the month ledger(s). */
 export interface PaymentRecord {

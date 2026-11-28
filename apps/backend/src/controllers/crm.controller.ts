@@ -2,7 +2,18 @@
 import type { Request, Response } from "express";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import * as crm from "../services/crm.service.js";
-import type { CreateSchoolInput, LogVisitInput, SchoolListQuery, UpdateSchoolInput } from "@robago/shared";
+import type {
+    CreateOrderEntryInput,
+    CreateOrderInput,
+    CreateSchoolInput,
+    LogVisitInput,
+    ReasonInput,
+    SchoolListQuery,
+    SetDistrictImportantInput,
+    UpdateOrderInput,
+    UpdateSchoolInput,
+} from "@robago/shared";
+import * as orders from "../services/crmOrders.service.js";
 
 const id = (req: Request) => req.params.id as string;
 const actor = (req: Request) => crm.resolveActor(req.user);
@@ -22,4 +33,39 @@ export const update = asyncHandler(async (req: Request, res: Response) => {
 });
 export const addVisit = asyncHandler(async (req: Request, res: Response) => {
     res.status(201).json(await crm.logVisit(id(req), req.body as LogVisitInput, await actor(req)));
+});
+
+// ---- orders & payments (every change answers with the school's refreshed detail, ledger included) ----------------
+
+export const addOrder = asyncHandler(async (req: Request, res: Response) => {
+    const schoolId = await orders.createOrder(id(req), req.body as CreateOrderInput, await actor(req));
+    res.status(201).json(await crm.getSchoolDetail(schoolId));
+});
+export const editOrder = asyncHandler(async (req: Request, res: Response) => {
+    const schoolId = await orders.updateOrder(id(req), req.body as UpdateOrderInput);
+    res.status(200).json(await crm.getSchoolDetail(schoolId));
+});
+export const cancelOrder = asyncHandler(async (req: Request, res: Response) => {
+    const schoolId = await orders.cancelOrder(id(req), (req.body as ReasonInput).reason, await actor(req));
+    res.status(200).json(await crm.getSchoolDetail(schoolId));
+});
+export const addEntry = asyncHandler(async (req: Request, res: Response) => {
+    const schoolId = await orders.addOrderEntry(id(req), req.body as CreateOrderEntryInput, await actor(req));
+    res.status(201).json(await crm.getSchoolDetail(schoolId));
+});
+export const voidEntry = asyncHandler(async (req: Request, res: Response) => {
+    const schoolId = await orders.voidOrderEntry(id(req), (req.body as ReasonInput).reason, await actor(req));
+    res.status(200).json(await crm.getSchoolDetail(schoolId));
+});
+export const paymentsOverview = asyncHandler(async (_req: Request, res: Response) => {
+    res.status(200).json(await orders.listOrderOverview());
+});
+
+// ---- district plan -------------------------------------------------------------------------------------------
+
+export const districtPlan = asyncHandler(async (_req: Request, res: Response) => {
+    res.status(200).json(await orders.listDistrictPlan());
+});
+export const setDistrictImportant = asyncHandler(async (req: Request, res: Response) => {
+    res.status(200).json(await orders.setDistrictImportant(req.body as SetDistrictImportantInput));
 });

@@ -49,8 +49,32 @@ export type CreateEmployeeInput = z.infer<typeof createEmployeeSchema>;
 export const updateEmployeeSchema = z.object(employeeShape).partial();
 export type UpdateEmployeeInput = z.infer<typeof updateEmployeeSchema>;
 
-/** What the API returns for one employee. */
-export const employeeDtoSchema = z.object(employeeShape).extend({ id: z.string() });
+/** Which uploaded document of an employee a file request is about. */
+export const EMPLOYEE_FILE_KINDS = ["photo", "aadhaar"] as const;
+export type EmployeeFileKind = (typeof EMPLOYEE_FILE_KINDS)[number];
+export const employeeFileKindSchema = z.enum(EMPLOYEE_FILE_KINDS);
+
+/** Per-kind upload rules, shared so the form and the server agree. */
+export const EMPLOYEE_FILE_RULES: Record<EmployeeFileKind, { mimeTypes: string[]; maxBytes: number }> = {
+    photo: { mimeTypes: ["image/jpeg", "image/png", "image/webp"], maxBytes: 2 * 1024 * 1024 },
+    aadhaar: {
+        mimeTypes: ["image/jpeg", "image/png", "image/webp", "application/pdf"],
+        maxBytes: 3 * 1024 * 1024,
+    },
+};
+
+/**
+ * What the API returns for one employee. The extra fields are server-managed (never accepted
+ * on create/update): the unique employee ID, and a version number per uploaded file
+ * (0 = nothing uploaded; otherwise it changes whenever the file does, so caches can refresh).
+ */
+export const employeeDtoSchema = z.object(employeeShape).extend({
+    id: z.string(),
+    employeeCode: z.string(),
+    photoVersion: z.number(),
+    aadhaarFileVersion: z.number(),
+    aadhaarFileType: z.string(),
+});
 export type EmployeeDTO = z.infer<typeof employeeDtoSchema>;
 
 // ---- weekly advances & daily attendance ---------------------------------------------------
@@ -113,4 +137,59 @@ export interface LedgerDTO {
     attendance: { employeeId: string; date: string; status: AttendanceStatus }[];
     /** Employees whose salary for this month is marked paid, with the amount and when. */
     payments: { employeeId: string; month: string; amount: number; paidAt: string }[];
+}
+
+// ---- loans -------------------------------------------------------------------------------
+// A loan is money lent to an employee on a date. Each month the admin chooses how much of the
+// pending balance to recover from that month's salary (a "loan deduction"). Pending = every loan
+// given − every deduction made, so nothing is stored twice and the numbers can't drift.
+
+const loanNote = () => z.string().trim().max(500);
+
+export const createLoanSchema = z.object({
+    employeeId: objectIdSchema,
+    /** The day the loan was given. */
+    date: isoDateSchema,
+    amount: z.number({ error: "Amount must be a number" }).positive("Amount must be more than 0").max(100_000_000),
+    note: loanNote().optional(),
+});
+export type CreateLoanInput = z.infer<typeof createLoanSchema>;
+
+export const updateLoanSchema = createLoanSchema.omit({ employeeId: true }).partial();
+export type UpdateLoanInput = z.infer<typeof updateLoanSchema>;
+
+export const loanDeductionEntrySchema = z.object({
+    employeeId: objectIdSchema,
+    month: monthSchema,
+    /** `null` (or 0) clears that month's deduction. */
+    amount: z.number().min(0, "Deduction cannot be negative").max(100_000_000).nullable(),
+    /** Left out = keep the existing note. */
+    note: loanNote().optional(),
+});
+export type LoanDeductionEntry = z.infer<typeof loanDeductionEntrySchema>;
+
+export const setLoanDeductionsSchema = z.object({
+    entries: z.array(loanDeductionEntrySchema).min(1, "Nothing to save").max(500),
+});
+export type SetLoanDeductionsInput = z.infer<typeof setLoanDeductionsSchema>;
+
+export interface LoanDTO {
+    id: string;
+    employeeId: string;
+    date: string;
+    amount: number;
+    note: string;
+}
+
+export interface LoanDeductionDTO {
+    employeeId: string;
+    month: string;
+    amount: number;
+    note: string;
+}
+
+/** Every loan and every monthly deduction, for all employees. */
+export interface LoansDTO {
+    loans: LoanDTO[];
+    deductions: LoanDeductionDTO[];
 }

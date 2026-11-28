@@ -13,6 +13,9 @@ if (typeof window !== "undefined" && window.localStorage) {
     }
 }
 
+// After the opening moment, page changes should appear instantly and calmly (see `.rise-in` in index.css).
+window.setTimeout(() => document.documentElement.setAttribute("data-booted", ""), 1500);
+
 createRoot(document.getElementById("root")!).render(
     <StrictMode>
         <App />

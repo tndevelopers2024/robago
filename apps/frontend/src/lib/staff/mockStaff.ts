@@ -14,6 +14,10 @@ interface DemoDb {
 }
 
 const blank = {
+    employeeCode: "",
+    photoVersion: 0,
+    aadhaarFileVersion: 0,
+    aadhaarFileType: "",
     designation: "",
     department: "",
     phone: "",
@@ -104,7 +108,7 @@ export function handleStaffMock(
             ...(body as Partial<EmployeeDTO>),
             name,
             id: `demo-${crypto.randomUUID().slice(0, 8)}`,
-        };
+        } as EmployeeDTO;
         db.employees.push(created);
         save(db);
         return { status: 201, data: created };

@@ -52,7 +52,8 @@ export default function AddExpenseDialog({ open, onOpenChange, month }: Props) {
 
 function Body({ onOpenChange, month }: { onOpenChange: (o: boolean) => void; month: Date }) {
     const { data: allItems = [] } = useExpenseItems();
-    const items = useMemo(() => allItems.filter((i) => i.active), [allItems]);
+    // The staff-salary line is worked out automatically, so it is never offered for typing.
+    const items = useMemo(() => allItems.filter((i) => i.active && !i.system), [allItems]);
     const usage = useExpenseUsage();
 
     const today = format(new Date(), "yyyy-MM-dd");

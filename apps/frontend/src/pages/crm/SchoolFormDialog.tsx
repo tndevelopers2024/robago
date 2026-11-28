@@ -2,13 +2,13 @@
 import { useState, type FormEvent } from "react";
 import { LocateFixed } from "lucide-react";
 import { toast } from "sonner";
-import type { SchoolBoard, SchoolDTO } from "@robago/shared";
+import { DEFAULT_STATE, districtsOf, SOUTH_STATES, type SchoolBoard, type SchoolDTO, type SouthState } from "@robago/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { getErrorMessage, getFieldErrors } from "@/lib/errors";
-import { crmActions, useSchoolDetail, useSchools } from "@/lib/crm/store";
+import { crmActions, useSchoolDetail } from "@/lib/crm/store";
 import { BOARDS } from "@/lib/crm/meta";
 import { cn } from "@/lib/utils";
 import VisitFields, { emptyVisit, Field, toVisitInput, type VisitForm } from "./VisitFields";
@@ -17,18 +17,20 @@ interface Props {
     open: boolean;
     /** null = add a new school. */
     schoolId: string | null;
-    /** Pre-fill the district (e.g. the one currently selected). */
+    /** Pre-fill the state and district (e.g. the ones currently selected). */
+    defaultState?: SouthState;
     defaultDistrict?: string;
     onOpenChange: (o: boolean) => void;
 }
 
-export default function SchoolFormDialog({ open, schoolId, defaultDistrict, onOpenChange }: Props) {
+export default function SchoolFormDialog({ open, schoolId, defaultState, defaultDistrict, onOpenChange }: Props) {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             {open && (
                 <Body
                     key={schoolId ?? "new"}
                     schoolId={schoolId}
+                    defaultState={defaultState ?? DEFAULT_STATE}
                     defaultDistrict={defaultDistrict ?? ""}
                     onOpenChange={onOpenChange}
                 />
@@ -43,11 +45,12 @@ function parsePin(text: string): { lat: number; lng: number } | null {
     if (!m) return null;
     const lat = Number(m[1]);
     const lng = Number(m[2]);
-    return lat >= 5 && lat <= 16 && lng >= 74 && lng <= 84 ? { lat, lng } : null;
+    return lat >= 5 && lat <= 21 && lng >= 72 && lng <= 86 ? { lat, lng } : null;
 }
 
 interface FormState {
     name: string;
+    state: SouthState;
     district: string;
     place: string;
     board: SchoolBoard;
@@ -62,6 +65,7 @@ interface FormState {
 }
 const fromSchool = (s: SchoolDTO): FormState => ({
     name: s.name,
+    state: s.state,
     district: s.district,
     place: s.place,
     board: s.board,
@@ -76,22 +80,22 @@ const fromSchool = (s: SchoolDTO): FormState => ({
 
 function Body({
     schoolId,
+    defaultState,
     defaultDistrict,
     onOpenChange,
 }: {
     schoolId: string | null;
+    defaultState: SouthState;
     defaultDistrict: string;
     onOpenChange: (o: boolean) => void;
 }) {
     const detail = useSchoolDetail(schoolId);
-    const { data: all = [] } = useSchools(true);
     if (schoolId && !detail.data) return null;
-    const districts = [...new Set(all.map((s) => s.district))].sort();
     return (
         <Form
             existing={detail.data?.school ?? null}
+            defaultState={defaultState}
             defaultDistrict={defaultDistrict}
-            districts={districts}
             onOpenChange={onOpenChange}
         />
     );
@@ -99,13 +103,13 @@ function Body({
 
 function Form({
     existing,
+    defaultState,
     defaultDistrict,
-    districts,
     onOpenChange,
 }: {
     existing: SchoolDTO | null;
+    defaultState: SouthState;
     defaultDistrict: string;
-    districts: string[];
     onOpenChange: (o: boolean) => void;
 }) {
     const [form, setForm] = useState<FormState>(
@@ -113,6 +117,7 @@ function Form({
             ? fromSchool(existing)
             : {
                   name: "",
+                  state: defaultState,
                   district: defaultDistrict,
                   place: "",
                   board: "cbse",
@@ -131,20 +136,33 @@ function Form({
     const [message, setMessage] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
     const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
+    // Only real districts of the chosen state. A school saved earlier under some other spelling keeps showing as it was.
+    const stateDistricts = districtsOf(form.state);
+    const districtOptions =
+        form.district && !stateDistricts.some((d) => d.toLowerCase() === form.district.toLowerCase())
+            ? [form.district, ...stateDistricts]
+            : stateDistricts;
+    const pickState = (state: SouthState) =>
+        setForm((f) => ({
+            ...f,
+            state,
+            district: districtsOf(state).some((d) => d === f.district) ? f.district : "",
+        }));
 
     const submit = async (e: FormEvent) => {
         e.preventDefault();
         const next: Record<string, string> = {};
         if (!form.name.trim()) next.name = "School name is required";
-        if (!form.district.trim()) next.district = "District is required";
+        if (!form.district.trim()) next.district = "Pick the district";
         if (!existing && visited && !visit.outcome.trim()) next.outcome = "Write what happened in the meeting";
         const pin = parsePin(form.pin);
-        if (form.pin.trim() && !pin) next.pin = "Use two numbers like 11.6643, 78.1460 (inside Tamil Nadu and nearby)";
+        if (form.pin.trim() && !pin) next.pin = "Use two numbers like 11.6643, 78.1460 (somewhere in South India)";
         if (Object.keys(next).length) return setErrors(next);
 
         const digits = form.students.replace(/[^\d]/g, "");
         const base = {
             name: form.name.trim(),
+            state: form.state,
             district: form.district.trim(),
             place: form.place.trim(),
             board: form.board,
@@ -197,18 +215,32 @@ function Form({
                             />
                         </Field>
                     </div>
+                    <Field label="State">
+                        <select
+                            value={form.state}
+                            onChange={(e) => pickState(e.target.value as SouthState)}
+                            className="border-input h-9 w-full rounded-md border bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                        >
+                            {SOUTH_STATES.map((s) => (
+                                <option key={s} value={s}>
+                                    {s}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
                     <Field label="District" error={errors.district}>
-                        <Input
-                            list="crm-districts"
+                        <select
                             value={form.district}
                             onChange={(e) => set("district", e.target.value)}
-                            placeholder="e.g. Dharmapuri"
-                        />
-                        <datalist id="crm-districts">
-                            {districts.map((d) => (
-                                <option key={d} value={d} />
+                            className="border-input h-9 w-full rounded-md border bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                        >
+                            <option value="">Select a district…</option>
+                            {districtOptions.map((d) => (
+                                <option key={d} value={d}>
+                                    {d}
+                                </option>
                             ))}
-                        </datalist>
+                        </select>
                     </Field>
                     <Field label="Town / area" error={errors.place}>
                         <Input

@@ -54,6 +54,10 @@ export default function OverviewPage() {
 
     const typeOf = useMemo(() => new Map(items.map((i) => [i.id, i.type])), [items]);
     const total = useMemo(() => entries.reduce((s, e) => s + e.amount, 0), [entries]);
+    // Staff salaries are one automatic line per month. Day-to-day figures (daily chart, daily average, biggest
+    // single expense) leave it out, otherwise it would swamp them; the totals above include it.
+    const salaryTotal = useMemo(() => entries.reduce((s, e) => s + (e.auto ? e.amount : 0), 0), [entries]);
+    const dayToDay = useMemo(() => entries.filter((e) => !e.auto), [entries]);
     const byType = useMemo(() => totalsByType(entries, items), [entries, items]);
     const trend = useMemo(() => monthlyByType(totalsQ.data ?? [], items, months), [totalsQ.data, items, months]);
     const prevRow = trend.find((t) => t.month === prevStr);
@@ -80,7 +84,7 @@ export default function OverviewPage() {
 
     const dailyData: ColumnDatum[] = useMemo(
         () =>
-            dailyByType(filtered, items, dayCount, monthStr).map((d) => ({
+            dailyByType(filtered.filter((e) => !e.auto), items, dayCount, monthStr).map((d) => ({
                 key: d.date,
                 label: d.day === 1 || d.day % 5 === 0 ? String(d.day) : "",
                 title: format(new Date(`${d.date}T00:00:00`), "EEE, d MMM"),
@@ -156,9 +160,10 @@ export default function OverviewPage() {
 
     const change = pctChange(total, prevTotal);
     const elapsed = isCurrent ? new Date().getDate() : dayCount;
-    const biggest = entries.reduce<ExpenseDTO | null>((m, e) => (!m || e.amount > m.amount ? e : m), null);
+    const biggest = dayToDay.reduce<ExpenseDTO | null>((m, e) => (!m || e.amount > m.amount ? e : m), null);
     const biggestName = biggest ? items.find((i) => i.id === biggest.itemId)?.name : undefined;
-    const refreshing = entriesQ.isFetching || totalsQ.isFetching;
+    // Only dim while another month's numbers stand in; a quiet background refresh must never make the page blink.
+    const refreshing = entriesQ.isPlaceholderData || totalsQ.isPlaceholderData;
 
     return (
         <div className="space-y-4">
@@ -167,6 +172,12 @@ export default function OverviewPage() {
                 <section className="rounded-2xl border bg-card p-5 shadow-xs sm:p-6">
                     <p className="text-sm font-medium text-muted-foreground">Spent in {monthLabel}</p>
                     <p className="mt-1 text-5xl font-semibold tracking-tight sm:text-6xl">{rupees(total)}</p>
+                    {salaryTotal > 0 && (
+                        <p className="mt-1 text-sm text-muted-foreground">
+                            Includes <b className="text-foreground">{rupees(salaryTotal)}</b> staff salaries · the rest,{" "}
+                            <b className="text-foreground">{rupees(total - salaryTotal)}</b>, is what you entered
+                        </p>
+                    )}
                     {change !== null && Math.abs(change) >= 0.5 ? (
                         <p
                             className={cn(
@@ -226,8 +237,8 @@ export default function OverviewPage() {
                     />
                     <Tile
                         label="Daily average"
-                        value={rupees(total / elapsed)}
-                        sub={`over ${elapsed} ${elapsed === 1 ? "day" : "days"}`}
+                        value={rupees((total - salaryTotal) / elapsed)}
+                        sub={`over ${elapsed} ${elapsed === 1 ? "day" : "days"}${salaryTotal > 0 ? " · excl. salaries" : ""}`}
                     />
                     <Tile
                         label="Biggest single expense"

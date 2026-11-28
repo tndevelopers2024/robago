@@ -85,7 +85,16 @@ export function AdminKpis() {
     let remaining = 0;
     for (const e of active) {
         if (staff.payments[`${e.id}|${staffMonthKey(now)}`]) paid++;
-        else remaining += salarySummary(e, staff.advances, weeks, staff.attendance, days).balance;
+        else {
+            remaining += salarySummary(
+                e,
+                staff.advances,
+                weeks,
+                staff.attendance,
+                days,
+                staff.loanBook.deductionFor(e.id, staffMonthKey(now)),
+            ).balance;
+        }
     }
 
     const loadingStaff = staff.isLoading;

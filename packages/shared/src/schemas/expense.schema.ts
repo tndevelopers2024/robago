@@ -25,6 +25,8 @@ export interface ExpenseItemDTO {
     name: string;
     type: ExpenseType;
     active: boolean;
+    /** Maintained by Robago itself (the staff-salary line). It can't be renamed, archived, deleted or typed into. */
+    system?: boolean;
 }
 
 // ---- dated expense entries ----------------------------------------------------------------------
@@ -52,6 +54,8 @@ export interface ExpenseDTO {
     itemId: string;
     amount: number;
     note: string;
+    /** Worked out automatically (staff salaries) rather than typed in — read-only. */
+    auto?: boolean;
 }
 
 export const expenseMonthQuerySchema = z.object({ month: monthSchema });

@@ -12,15 +12,17 @@ import {
 } from "@robago/shared";
 import { Expense, ExpenseItem } from "../models/Expense.model.js";
 import { ApiError } from "../utils/ApiError.js";
+import { lastDayOf, salaryByMonth } from "./salaryExpense.service.js";
 
 const keyOf = (name: string) => name.trim().toLowerCase();
 
-type ItemDoc = HydratedDocument<{ name: string; nameKey: string; type: string; active: boolean }>;
+type ItemDoc = HydratedDocument<{ name: string; nameKey: string; type: string; active: boolean; system?: boolean }>;
 const toItemDTO = (i: ItemDoc): ExpenseItemDTO => ({
     id: i.id as string,
     name: i.name,
     type: i.type as ExpenseItemDTO["type"],
     active: i.active,
+    system: Boolean(i.system),
 });
 
 type ExpenseDoc = HydratedDocument<{ date: string; month: string; itemId: unknown; amount: number; note: string }>;
@@ -48,9 +50,37 @@ async function ensureDefaultItems() {
     }
 }
 
+const isDuplicateKey = (err: unknown) =>
+    typeof err === "object" && err !== null && "code" in err && err.code === 11000;
+
+const SALARY_ITEM_NAMES = ["Staff salaries", "Staff salaries (auto)"];
+
+/**
+ * The automatic "Staff salaries" head (Operational). Created the first time it is needed, so existing databases pick it
+ * up with no migration. If someone already made an item with that exact name, the second name is used so nothing
+ * they typed is ever mixed with the automatic figure.
+ */
+async function ensureSalaryItem(): Promise<ItemDoc> {
+    await ensureDefaultItems(); // first, so a brand-new database still gets its normal starting list
+    const found = await ExpenseItem.findOne({ system: true });
+    if (found) return found;
+    for (const name of SALARY_ITEM_NAMES) {
+        try {
+            return await ExpenseItem.create({ name, nameKey: keyOf(name), type: "Operational", system: true });
+        } catch (err) {
+            if (!isDuplicateKey(err)) throw err;
+            const raced = await ExpenseItem.findOne({ system: true }); // another request just made it
+            if (raced) return raced;
+        }
+    }
+    throw new Error("Couldn't set up the staff salaries item");
+}
+
+const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+
 /** Defaults first, then anything added later — i.e. creation order. */
 export async function listItems(): Promise<ExpenseItemDTO[]> {
-    await ensureDefaultItems();
+    await ensureSalaryItem();
     return (await ExpenseItem.find().sort({ _id: 1 })).map(toItemDTO);
 }
 
@@ -69,6 +99,7 @@ export async function updateItem(id: string, input: UpdateExpenseItemInput): Pro
     if (!isValidObjectId(id)) throw ApiError.notFound("Item not found");
     const item = await ExpenseItem.findById(id);
     if (!item) throw ApiError.notFound("Item not found");
+    if (item.system) throw ApiError.badRequest("Staff salaries are maintained automatically and can't be changed.");
     if (input.name !== undefined) {
         const nameKey = keyOf(input.name);
         const clash = await ExpenseItem.findOne({ type: item.type, nameKey, _id: { $ne: item._id } });
@@ -84,6 +115,9 @@ export async function updateItem(id: string, input: UpdateExpenseItemInput): Pro
 /** A head with entries can't be deleted (it would orphan history) — archive it instead. */
 export async function deleteItem(id: string): Promise<void> {
     if (!isValidObjectId(id)) throw ApiError.notFound("Item not found");
+    if (await ExpenseItem.exists({ _id: id, system: true })) {
+        throw ApiError.badRequest("Staff salaries are maintained automatically and can't be deleted.");
+    }
     if (await Expense.exists({ itemId: id })) {
         throw ApiError.conflict("This item has expenses recorded. Archive it instead of deleting.");
     }
@@ -93,14 +127,34 @@ export async function deleteItem(id: string): Promise<void> {
 
 // ---- entries ------------------------------------------------------------------------------------
 
+const SALARY_TYPED_MSG = "Staff salaries are added automatically from the Staff page — they can't be typed in here.";
+
 async function assertItem(itemId: string) {
-    if (!(await ExpenseItem.exists({ _id: itemId }))) {
-        throw ApiError.badRequest("Unknown expense item", { itemId: "Pick an item from the list" });
-    }
+    const item = await ExpenseItem.findById(itemId).select("system");
+    if (!item) throw ApiError.badRequest("Unknown expense item", { itemId: "Pick an item from the list" });
+    if (item.system) throw ApiError.badRequest(SALARY_TYPED_MSG, { itemId: SALARY_TYPED_MSG });
 }
 
+/** The month's typed-in entries, plus one read-only line for staff salaries worked out from the Staff data. */
 export async function listExpenses(month: string): Promise<ExpenseDTO[]> {
-    return (await Expense.find({ month }).sort({ date: 1, _id: 1 })).map(toExpenseDTO);
+    const [typed, salaryItem, salary] = await Promise.all([
+        Expense.find({ month }).sort({ date: 1, _id: 1 }),
+        ensureSalaryItem(),
+        salaryByMonth(month, month),
+    ]);
+    const entries = typed.map(toExpenseDTO);
+    const s = salary.get(month);
+    if (s && s.total > 0) {
+        entries.push({
+            id: `salary-${month}`,
+            date: lastDayOf(month),
+            itemId: String(salaryItem._id),
+            amount: s.total,
+            note: `Automatic from Staff · ${s.staff} ${s.staff === 1 ? "person" : "people"} · salaries ${inr(s.gross)}${s.leaveCut ? ` less leave ${inr(s.leaveCut)}` : ""}`,
+            auto: true,
+        });
+    }
+    return entries;
 }
 
 export async function createExpense(input: CreateExpenseInput): Promise<ExpenseDTO> {
@@ -120,6 +174,9 @@ export async function createExpenses(inputs: CreateExpenseInput[]): Promise<Expe
     const ids = [...new Set(inputs.map((i) => i.itemId))];
     if ((await ExpenseItem.countDocuments({ _id: { $in: ids } })) !== ids.length) {
         throw ApiError.badRequest("One or more items no longer exist", { entries: "Refresh and try again" });
+    }
+    if (await ExpenseItem.exists({ _id: { $in: ids }, system: true })) {
+        throw ApiError.badRequest(SALARY_TYPED_MSG, { entries: SALARY_TYPED_MSG });
     }
     const created = await Expense.insertMany(
         inputs.map((i) => ({ date: i.date, month: i.date.slice(0, 7), itemId: i.itemId, amount: i.amount, note: i.note ?? "" })),
@@ -149,5 +206,12 @@ export async function getTotals(from: string, to: string): Promise<ExpenseTotalD
         { $group: { _id: { month: "$month", itemId: "$itemId" }, total: { $sum: "$amount" } } },
         { $sort: { "_id.month": 1 } },
     ]);
-    return rows.map((r) => ({ month: r._id.month, itemId: String(r._id.itemId), total: r.total }));
+    const totals = rows.map((r) => ({ month: r._id.month, itemId: String(r._id.itemId), total: r.total }));
+
+    // Staff salaries ride along as one more item, so every chart and sheet that reads these totals includes them.
+    const [salaryItem, salary] = await Promise.all([ensureSalaryItem(), salaryByMonth(from, to)]);
+    for (const s of salary.values()) {
+        if (s.total > 0) totals.push({ month: s.month, itemId: String(salaryItem._id), total: s.total });
+    }
+    return totals.sort((a, b) => a.month.localeCompare(b.month));
 }

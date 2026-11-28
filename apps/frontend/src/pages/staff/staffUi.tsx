@@ -2,10 +2,31 @@
 import { PhoneCall, PhoneOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { avatarHue, initials } from "@/lib/staff/calc";
-import { ATTENDANCE_LABEL, type AttendanceStatus, type PhoneStatus } from "@/lib/staff/types";
+import { ATTENDANCE_LABEL, type AttendanceStatus, type Employee, type PhoneStatus } from "@/lib/staff/types";
+import { useEmployeeFileUrl } from "@/lib/staff/employeeFiles";
 
-export function EmployeeAvatar({ name, className }: { name: string; className?: string }) {
+/** Initials in a coloured circle, or the passport photo when the employee has one. */
+export function EmployeeAvatar({
+    name,
+    className,
+    emp,
+}: {
+    name: string;
+    className?: string;
+    /** Pass the employee to show their uploaded photo. */
+    emp?: Pick<Employee, "id" | "photoVersion">;
+}) {
     const hue = avatarHue(name);
+    const photoUrl = useEmployeeFileUrl(emp?.id ?? "", "photo", emp?.photoVersion ?? 0);
+    if (photoUrl) {
+        return (
+            <img
+                src={photoUrl}
+                alt=""
+                className={cn("inline-block size-8 shrink-0 rounded-full object-cover", className)}
+            />
+        );
+    }
     return (
         <span
             aria-hidden

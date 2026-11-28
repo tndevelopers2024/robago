@@ -1,6 +1,9 @@
 // src/services/crm.service.ts — school visits: the schools list, the visit log, and prospects not yet approached.
 import { isValidObjectId, type HydratedDocument, type Types } from "mongoose";
 import {
+    DEFAULT_STATE,
+    districtsOf,
+    findDistrict,
     SchoolStage,
     type ActorDTO,
     type CreateSchoolInput,
@@ -12,6 +15,7 @@ import {
 } from "@robago/shared";
 import { School, SchoolVisit } from "../models/School.model.js";
 import { ApiError } from "../utils/ApiError.js";
+import { getOrdersForSchool } from "./crmOrders.service.js";
 
 export { resolveActor } from "./accounts.service.js";
 
@@ -19,7 +23,7 @@ const keyOf = (name: string, district: string, place: string) =>
     [name, district, place].map((s) => s.trim().toLowerCase().replace(/\s+/g, " ")).join("|");
 
 type SchoolDoc = HydratedDocument<{
-    name: string; district: string; place: string; key: string; board: string; studentCount: number | null;
+    name: string; state?: string; district: string; place: string; key: string; board: string; studentCount: number | null;
     studentNote: string; lat: number | null; lng: number | null; stage: string; status: string; correspondent: string; metWith: string; phone: string;
     reference: string; notes: string; address: string; source: string; firstVisitDate: string; lastVisitDate: string;
     nextFollowUp: string; visitCount: number; active: boolean; createdBy: ActorDTO; updatedBy: ActorDTO;
@@ -33,6 +37,7 @@ function toSchoolDTO(s: SchoolDoc): SchoolDTO {
     return {
         id: String(s._id),
         name: s.name,
+        state: (s.state ?? DEFAULT_STATE) as SchoolDTO["state"],
         district: s.district,
         place: s.place,
         board: s.board as SchoolDTO["board"],
@@ -116,11 +121,28 @@ export async function getSchoolDetail(id: string): Promise<SchoolDetailDTO> {
     return {
         school: toSchoolDTO(doc as unknown as SchoolDoc),
         visits: visits.map((v) => toVisitDTO(v as unknown as VisitLike)),
+        orders: await getOrdersForSchool(doc._id),
     };
 }
 
+/**
+ * The district must really be one of that state's districts (so every school lands in a district we count and can plan
+ * around). Returns the district spelled the standard way, so "mysuru" and "Mysuru" can't become two districts.
+ */
+function checkDistrict(state: string, district: string): string {
+    const found = findDistrict(district);
+    if (!found || found.state !== state) {
+        throw ApiError.badRequest(`"${district}" isn't a district of ${state}`, {
+            district: `Pick one of the ${districtsOf(state as SchoolDTO["state"]).length} districts of ${state}`,
+        });
+    }
+    return found.name;
+}
+
 export async function createSchool(input: CreateSchoolInput, actor: ActorDTO): Promise<SchoolDTO> {
-    const { visit, ...fields } = input;
+    const { visit, ...rest } = input;
+    const state = rest.state ?? DEFAULT_STATE;
+    const fields = { ...rest, state, district: checkDistrict(state, rest.district) };
     const key = keyOf(fields.name, fields.district, fields.place);
     const clash = await School.findOne({ key });
     if (clash) {
@@ -144,7 +166,7 @@ export async function createSchool(input: CreateSchoolInput, actor: ActorDTO): P
 }
 
 const EDITABLE = [
-    "name", "district", "place", "board", "studentCount", "studentNote", "lat", "lng", "correspondent", "phone", "reference",
+    "name", "state", "district", "place", "board", "studentCount", "studentNote", "lat", "lng", "correspondent", "phone", "reference",
     "notes", "address", "stage", "nextFollowUp", "active",
 ] as const;
 
@@ -157,6 +179,11 @@ export async function updateSchool(id: string, input: UpdateSchoolInput, actor: 
             `${doc.updatedBy?.name ?? "Someone"} changed this school while you were editing. Reload to see their changes, then try again.`,
         );
     }
+    // A changed state or district is checked the same way as on create. Untouched old records are never re-judged.
+    const nextState = input.state ?? doc.state ?? DEFAULT_STATE;
+    const stateChanged = input.state !== undefined && input.state !== (doc.state ?? DEFAULT_STATE);
+    const districtChanged = input.district !== undefined && input.district !== doc.district;
+    if (stateChanged || districtChanged) input.district = checkDistrict(nextState, input.district ?? doc.district);
     for (const f of EDITABLE) {
         const next = input[f];
         if (next !== undefined) (doc as unknown as Record<string, unknown>)[f] = next;

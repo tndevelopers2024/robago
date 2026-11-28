@@ -24,7 +24,7 @@ export const TN_DISTRICTS: Record<string, LatLng> = {
 };
 
 /** Main towns, keyed by lower-case name. */
-const TOWNS: Record<string, LatLng> = {
+export const TOWNS: Record<string, LatLng> = {
     dharmapuri: p(12.127, 78.158), harur: p(12.05, 78.48), ariyalur: p(11.14, 79.08), jayankondam: p(11.21, 79.36),
     thanjavur: p(10.787, 79.139), mannargudi: p(10.66, 79.45), pattukkottai: p(10.42, 79.32), kumbakonam: p(10.96, 79.38),
     tiruchirappalli: p(10.805, 78.686), thuraiyur: p(11.14, 78.6), perambalur: p(11.234, 78.88),
@@ -53,15 +53,6 @@ export function normPlace(s: string): string {
     return ALIASES[base] ?? base;
 }
 
-/** Best known position of a school: its pin, else its town, else its district. null if nothing is known. */
-export function locate(s: { lat?: number | null; lng?: number | null; place: string; district: string }): Located | null {
-    if (typeof s.lat === "number" && typeof s.lng === "number") return { lat: s.lat, lng: s.lng, level: "pin" };
-    const town = TOWNS[normPlace(s.place)];
-    if (town) return { ...town, level: "town" };
-    const dist = TN_DISTRICTS[s.district] ?? TN_DISTRICTS[Object.keys(TN_DISTRICTS).find((d) => d.toLowerCase() === s.district.trim().toLowerCase()) ?? ""];
-    return dist ? { ...dist, level: "district" } : null;
-}
-
 /** Straight-line distance in km. */
 export function haversineKm(a: LatLng, b: LatLng): number {
     const rad = (d: number) => (d * Math.PI) / 180;
@@ -73,15 +64,3 @@ export function haversineKm(a: LatLng, b: LatLng): number {
 /** Roads wind: straight-line distance × 1.3 is a fair estimate of the drive. Rounded to whole km. */
 export const ROAD_FACTOR = 1.3;
 export const roadKm = (a: LatLng, b: LatLng): number => Math.round(haversineKm(a, b) * ROAD_FACTOR);
-
-/** Districts closest to `from` (by their headquarters), nearest first, within `maxKm` by road. */
-export function nearbyDistricts(from: string, limit = 5, maxKm = 140): { name: string; km: number }[] {
-    const origin = TN_DISTRICTS[from];
-    if (!origin) return [];
-    return Object.entries(TN_DISTRICTS)
-        .filter(([name]) => name !== from)
-        .map(([name, c]) => ({ name, km: roadKm(origin, c) }))
-        .filter((d) => d.km <= maxKm)
-        .sort((a, b) => a.km - b.km)
-        .slice(0, limit);
-}

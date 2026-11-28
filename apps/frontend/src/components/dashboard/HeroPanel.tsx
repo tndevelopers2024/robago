@@ -99,7 +99,7 @@ export default function HeroPanel({
                         <Link
                             key={a.to + a.label}
                             to={a.to}
-                            className="group flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-3.5 text-sm font-medium text-white backdrop-blur transition-all duration-300 hover:-translate-y-0.5 hover:border-sky-300/40 hover:bg-white/10 hover:shadow-[0_0_28px_-4px_rgba(56,189,248,0.55)]"
+                            className="group flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-3.5 text-sm font-medium text-white transition-[transform,border-color,background-color,box-shadow] duration-300 hover:-translate-y-0.5 hover:border-sky-300/40 hover:bg-white/10 hover:shadow-[0_0_28px_-4px_rgba(56,189,248,0.55)]"
                         >
                             <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand/15 text-brand ring-1 ring-brand/30 transition-transform duration-300 group-hover:scale-110">
                                 <a.icon className="size-4" />
