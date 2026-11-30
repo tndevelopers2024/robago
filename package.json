@@ -59,7 +59,9 @@
             "@modelcontextprotocol/sdk": ">=1.32.0",
             "undici": ">=7.30.1",
             "systeminformation": ">=5.33.16",
-            "zod": ">=4.6.6"
+            "zod": ">=4.6.6",
+            "flatted": ">=3.5.0",
+            "mongodb": ">=7.9.1"
         }
     }
 }
