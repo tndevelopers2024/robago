@@ -45,6 +45,7 @@ fs.writeFileSync(
 );
 
 // 7. Generate Hostinger root package.json
+const sourceRootPkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 const rootPkg = {
     name: "robago-backend-deploy",
     private: true,
@@ -57,8 +58,9 @@ const rootPkg = {
         "seed:all": "pnpm --filter @robago/backend run seed:all",
     },
     devDependencies: {
-        typescript: "~6.0.2",
+        typescript: sourceRootPkg.devDependencies?.typescript ?? "~6.0.3",
     },
+    ...(sourceRootPkg.pnpm ? { pnpm: sourceRootPkg.pnpm } : {}),
 };
 fs.writeFileSync(path.join(staging, "package.json"), JSON.stringify(rootPkg, null, 2));
 
@@ -68,19 +70,22 @@ fs.writeFileSync(
     `import "./apps/backend/dist/server.js";\n`,
 );
 
-// 9. Generate production .env template
-const envContent = [
-    "PORT=5001",
-    "NODE_ENV=production",
-    "MONGO_URI=mongodb+srv://tndevelopmentworks_db_user:UyhnOYYx67E1rzdh@robago.k3pdcqt.mongodb.net/robago?retryWrites=true&w=majority",
-    "JWT_ACCESS_SECRET=robago_super_secure_access_secret_2026_dev_key",
-    "JWT_REFRESH_SECRET=robago_super_secure_refresh_secret_2026_dev_key",
-    "JWT_ACCESS_EXPIRES_IN=15m",
-    "JWT_REFRESH_EXPIRES_IN=30d",
-    "CORS_ORIGIN=*",
-    "COMPANY_NAME=Robago",
-].join("\n");
-fs.writeFileSync(path.join(staging, ".env"), envContent + "\n");
+// 9. Build production .env from local gitignored apps/backend/.env (never hardcode secrets in this script)
+const localEnvPath = path.join(root, "apps/backend/.env");
+if (fs.existsSync(localEnvPath)) {
+    const rawEnv = fs.readFileSync(localEnvPath, "utf8");
+    const prodEnv = rawEnv
+        .split(/\r?\n/)
+        .map((line) => {
+            if (/^\s*NODE_ENV=/.test(line)) return "NODE_ENV=production";
+            if (/^\s*CORS_ORIGIN=/.test(line)) return "CORS_ORIGIN=*";
+            return line;
+        })
+        .join("\n");
+    fs.writeFileSync(path.join(staging, ".env"), prodEnv.endsWith("\n") ? prodEnv : prodEnv + "\n");
+} else {
+    console.warn("⚠️  apps/backend/.env not found — configure environment variables in Hostinger's panel.");
+}
 
 // 10. Zip it
 console.log(`🗜️ Creating ${path.basename(zipFile)}...`);
