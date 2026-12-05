@@ -5,7 +5,7 @@ import { loginSchema, type LoginInput } from "@robago/shared";
 import { useAuth } from "@/context/AuthProvider";
 import InputField from "@/components/InputField";
 import { Button } from "@/components/ui/button";
-import { ArrowRight, CalendarCheck2, IndianRupee, Package, Sparkles, Users } from "lucide-react";
+import { ArrowRight, CalendarCheck2, IndianRupee, Package, Users } from "lucide-react";
 
 const HIGHLIGHTS = [
     { icon: Users, label: "Staff & attendance" },
@@ -26,16 +26,6 @@ export function LoginForm() {
             await login(values.phoneNumber, values.passcode);
         } catch {
             // AuthProvider.login already toasts — nothing else to do here.
-        }
-    }
-
-    async function handleQuickDemoLogin() {
-        form.setValue("phoneNumber", "1234567890", { shouldValidate: true });
-        form.setValue("passcode", "123456", { shouldValidate: true });
-        try {
-            await login("1234567890", "123456");
-        } catch {
-            // AuthProvider.login already toasts
         }
     }
 
@@ -98,9 +88,8 @@ export function LoginForm() {
                             <InputField<LoginInput>
                                 name="passcode"
                                 type="password"
-                                inputMode="numeric"
                                 label="Passcode"
-                                placeholder="6-digit passcode"
+                                placeholder="Your passcode"
                                 required
                                 autoComplete="current-password"
                             />
@@ -111,24 +100,6 @@ export function LoginForm() {
                         </form>
                     </FormProvider>
 
-                    <div className="mt-6 rounded-2xl border border-primary/20 bg-accent/60 p-4">
-                        <div className="flex items-center gap-2 text-sm font-semibold text-accent-foreground">
-                            <Sparkles className="size-4 text-primary" />
-                            Try the demo
-                        </div>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                            Sample data is preloaded — no database needed.
-                        </p>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={handleQuickDemoLogin}
-                            disabled={isPending}
-                            className="mt-3 h-10 w-full bg-card font-medium"
-                        >
-                            Quick demo login
-                        </Button>
-                    </div>
                 </div>
             </section>
         </div>

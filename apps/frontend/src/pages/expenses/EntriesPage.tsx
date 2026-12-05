@@ -8,7 +8,7 @@ import SheetGrid, { type CellEdit, type SheetColumn } from "@/components/sheet/S
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { monthKey, rupees, TYPE_COLOR, TYPES } from "@/lib/expenses/calc";
+import { itemLabel, monthKey, rupees, TYPE_COLOR, TYPES } from "@/lib/expenses/calc";
 import { expenseActions, useExpenseItems, useExpenses } from "@/lib/expenses/store";
 import { parseAmount } from "@/lib/staff/calc";
 import { cn } from "@/lib/utils";
@@ -17,6 +17,8 @@ import { useExpensesContext } from "./expensesContext";
 interface Row {
     e: ExpenseDTO;
     item?: ExpenseItemDTO;
+    /** Item name, with its head in front for a sub-item. */
+    name: string;
 }
 
 /** Accepts 2026-11-08, 8/11/2026, 8-11, or just a day number (inside the month being viewed). */
@@ -49,11 +51,18 @@ export default function EntriesPage() {
         const byId = new Map((items ?? []).map((i) => [i.id, i]));
         const q = query.trim().toLowerCase();
         return (entriesQ.data ?? [])
-            .map((e) => ({ e, item: byId.get(e.itemId) }))
+            .map((e) => {
+                const item = byId.get(e.itemId);
+                return {
+                    e,
+                    item,
+                    name: item ? itemLabel(item, byId) : "(removed item)",
+                };
+            })
             .filter(
                 (r) =>
                     (type === "All" || r.item?.type === type) &&
-                    (!q || `${r.item?.name} ${r.e.note}`.toLowerCase().includes(q)),
+                    (!q || `${r.name} ${r.e.note}`.toLowerCase().includes(q)),
             );
     }, [entriesQ.data, items, type, query]);
     const total = rows.reduce((s, r) => s + r.e.amount, 0);
@@ -92,8 +101,8 @@ export default function EntriesPage() {
                 header: "Item",
                 width: 220,
                 editable: (r) => !r.e.auto,
-                getValue: (r) => r.item?.name ?? "(removed item)",
-                render: (r) => <span className="font-semibold">{r.item?.name ?? "(removed item)"}</span>,
+                getValue: (r) => r.name,
+                render: (r) => <span className="font-semibold">{r.name}</span>,
             },
             {
                 id: "amount",
@@ -137,7 +146,7 @@ export default function EntriesPage() {
                             onMouseDown={(ev) => ev.stopPropagation()}
                             onClick={() => {
                                 void expenseActions.deleteExpense(r.e);
-                                toast(`Deleted ${rupees(r.e.amount)} · ${r.item?.name ?? "expense"}`, {
+                                toast(`Deleted ${rupees(r.e.amount)} · ${r.name}`, {
                                     action: {
                                         label: "Undo",
                                         onClick: () =>
@@ -173,7 +182,13 @@ export default function EntriesPage() {
                 else toast.error("Amount must be a number greater than 0.");
             } else if (colId === "item") {
                 const wanted = text.trim().toLowerCase();
-                const found = (items ?? []).find((i) => i.name.toLowerCase() === wanted);
+                const all = items ?? [];
+                const byId = new Map(all.map((i) => [i.id, i]));
+                // The full "Head · Sub-item" label, or a bare name when only one item has it.
+                const bare = all.filter((i) => i.name.toLowerCase() === wanted);
+                const found =
+                    all.find((i) => itemLabel(i, byId).toLowerCase() === wanted) ??
+                    (bare.length === 1 ? bare[0] : undefined);
                 if (found) void expenseActions.updateExpense(row.e, { itemId: found.id });
                 else
                     toast.error(

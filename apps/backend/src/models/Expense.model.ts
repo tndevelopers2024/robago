@@ -11,6 +11,13 @@ const expenseItemSchema = new Schema(
         nameKey: { type: String, required: true },
         type: { type: String, enum: Object.values(ExpenseType), required: true },
         active: { type: Boolean, default: true },
+        // Sub-items (one vendor / vehicle under a head). One level only.
+        parentId: {
+            type: Schema.Types.ObjectId,
+            ref: "ExpenseItem",
+            default: null,
+            index: true,
+        },
         // The automatic staff-salary head. Nobody can type into, rename, archive or delete it.
         system: { type: Boolean, default: false },
     },

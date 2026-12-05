@@ -11,6 +11,8 @@ export const expenseTypeSchema = z.enum(Object.values(ExpenseType) as [ExpenseTy
 export const createExpenseItemSchema = z.object({
     name: z.string().trim().min(1, "Name is required").max(80),
     type: expenseTypeSchema,
+    /** Set to make this a sub-item (e.g. one transport vendor under "Transport"). It takes the parent's type. */
+    parentId: objectIdSchema.optional(),
 });
 export type CreateExpenseItemInput = z.infer<typeof createExpenseItemSchema>;
 
@@ -25,6 +27,8 @@ export interface ExpenseItemDTO {
     name: string;
     type: ExpenseType;
     active: boolean;
+    /** The head this sits under. Absent for a head itself; there is only one level. */
+    parentId?: string;
     /** Maintained by Robago itself (the staff-salary line). It can't be renamed, archived, deleted or typed into. */
     system?: boolean;
 }
@@ -63,7 +67,10 @@ export type ExpenseMonthQuery = z.infer<typeof expenseMonthQuerySchema>;
 
 export const expenseRangeQuerySchema = z
     .object({ from: monthSchema, to: monthSchema })
-    .refine((q) => q.from <= q.to, { message: "'from' must not be after 'to'", path: ["from"] })
+    .refine((q) => q.from <= q.to, {
+        message: "'from' must not be after 'to'",
+        path: ["from"],
+    })
     .refine(
         (q) => {
             const [fy, fm] = q.from.split("-").map(Number) as [number, number];

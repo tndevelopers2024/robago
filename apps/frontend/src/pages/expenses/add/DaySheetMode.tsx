@@ -26,12 +26,19 @@ export default function DaySheetMode({ items, usage, date, save }: Props) {
     const base = !showAll && usual.length > 0 ? usual : showAll ? items : items.filter((i) => i.type === "General");
     const rows = useMemo(
         () =>
-            [...base].sort(
-                (a, b) =>
+            [...base].sort((a, b) => {
+                // A head and its sub-items stay together, ranked by how often the group is used.
+                const group = (i: ExpenseItemDTO) => i.parentId ?? i.id;
+                const uses = (i: ExpenseItemDTO) =>
+                    items.filter((x) => group(x) === group(i)).reduce((n, x) => n + (usage.get(x.id)?.count ?? 0), 0);
+                return (
                     TYPES.indexOf(a.type) - TYPES.indexOf(b.type) ||
-                    (usage.get(b.id)?.count ?? 0) - (usage.get(a.id)?.count ?? 0),
-            ),
-        [base, usage],
+                    uses(b) - uses(a) ||
+                    group(a).localeCompare(group(b)) ||
+                    Number(Boolean(a.parentId)) - Number(Boolean(b.parentId))
+                );
+            }),
+        [base, items, usage],
     );
 
     const filled = rows
@@ -49,7 +56,11 @@ export default function DaySheetMode({ items, usage, date, save }: Props) {
     const submit = async () => {
         if (!filled.length || busy) return;
         setBusy(true);
-        const entries: CreateExpenseInput[] = filled.map((r) => ({ date, itemId: r.item.id, amount: r.amount }));
+        const entries: CreateExpenseInput[] = filled.map((r) => ({
+            date,
+            itemId: r.item.id,
+            amount: r.amount,
+        }));
         const ok = await save(entries, `Added ${filled.length} ${filled.length === 1 ? "expense" : "expenses"}`);
         setBusy(false);
         if (ok) setValues({});

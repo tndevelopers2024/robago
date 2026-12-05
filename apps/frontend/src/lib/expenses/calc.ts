@@ -44,24 +44,67 @@ export function niceScale(max: number, ticks = 4): { top: number; step: number }
     return { top: Math.ceil(max / step) * step, step };
 }
 
-export interface ItemSpend {
-    item: ExpenseItemDTO;
+/** "Transport · SRM Transport" for a sub-item, plain name for a head. */
+export function itemLabel(item: ExpenseItemDTO, byId: Map<string, ExpenseItemDTO>): string {
+    const parent = item.parentId ? byId.get(item.parentId) : undefined;
+    return parent ? `${parent.name} · ${item.name}` : item.name;
+}
+
+/** Shown for money put against a head without saying which sub-item. */
+export const UNSPECIFIED = "Not specified";
+
+export interface SpendPart {
+    id: string;
+    name: string;
     total: number;
     count: number;
 }
 
-/** Spending per item for a set of entries, biggest first (items with no spending are left out). */
+export interface ItemSpend {
+    item: ExpenseItemDTO;
+    total: number;
+    count: number;
+    /** Per sub-item split, biggest first. Empty for a head that has no sub-items. */
+    parts: SpendPart[];
+}
+
+/**
+ * Spending per head for a set of entries, biggest first (heads with no entries are left out). A sub-item's
+ * spending counts towards its head, and is also listed in `parts`.
+ */
 export function spendByItem(entries: ExpenseDTO[], items: ExpenseItemDTO[]): ItemSpend[] {
     const byId = new Map(items.map((i) => [i.id, i]));
+    const hasSubs = new Set(items.flatMap((i) => (i.parentId ? [i.parentId] : [])));
     const acc = new Map<string, ItemSpend>();
     for (const e of entries) {
         const item = byId.get(e.itemId);
         if (!item) continue;
-        const row = acc.get(item.id) ?? { item, total: 0, count: 0 };
+        const head = (item.parentId && byId.get(item.parentId)) || item;
+        const row = acc.get(head.id) ?? {
+            item: head,
+            total: 0,
+            count: 0,
+            parts: [],
+        };
         row.total += e.amount;
         row.count += 1;
-        acc.set(item.id, row);
+        if (hasSubs.has(head.id)) {
+            let part = row.parts.find((p) => p.id === item.id);
+            if (!part) {
+                part = {
+                    id: item.id,
+                    name: item.id === head.id ? UNSPECIFIED : item.name,
+                    total: 0,
+                    count: 0,
+                };
+                row.parts.push(part);
+            }
+            part.total += e.amount;
+            part.count += 1;
+        }
+        acc.set(head.id, row);
     }
+    for (const row of acc.values()) row.parts.sort((a, b) => b.total - a.total);
     return [...acc.values()].sort((a, b) => b.total - a.total);
 }
 

@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { getErrorMessage } from "@/lib/errors";
-import { rupees } from "@/lib/expenses/calc";
+import { itemLabel, rupees } from "@/lib/expenses/calc";
 import { expenseActions, useExpenseItems } from "@/lib/expenses/store";
 import { useExpenseUsage } from "@/lib/expenses/usage";
 import { cn } from "@/lib/utils";
@@ -53,7 +53,16 @@ export default function AddExpenseDialog({ open, onOpenChange, month }: Props) {
 function Body({ onOpenChange, month }: { onOpenChange: (o: boolean) => void; month: Date }) {
     const { data: allItems = [] } = useExpenseItems();
     // The staff-salary line is worked out automatically, so it is never offered for typing.
-    const items = useMemo(() => allItems.filter((i) => i.active && !i.system), [allItems]);
+    // Archiving a head hides its sub-items too.
+    const items = useMemo(() => {
+        const byId = new Map(allItems.map((i) => [i.id, i]));
+        return allItems.filter((i) => i.active && !i.system && (!i.parentId || byId.get(i.parentId)?.active));
+    }, [allItems]);
+    // Typing and the day list show sub-items as "Transport · SRM Transport".
+    const labelled = useMemo(() => {
+        const byId = new Map(items.map((i) => [i.id, i]));
+        return items.map((i) => ({ ...i, name: itemLabel(i, byId) }));
+    }, [items]);
     const usage = useExpenseUsage();
 
     const today = format(new Date(), "yyyy-MM-dd");
@@ -92,7 +101,7 @@ function Body({ onOpenChange, month }: { onOpenChange: (o: boolean) => void; mon
         }
     };
 
-    const common = { items, usage, date, save };
+    const common = { items: labelled, usage, date, save };
     return (
         <DialogContent
             className={cn(
@@ -178,7 +187,7 @@ function Body({ onOpenChange, month }: { onOpenChange: (o: boolean) => void; mon
 
             <div className="scrollbar-thin min-h-[20rem] flex-1 overflow-y-auto px-5 py-4">
                 {mode === "type" && <QuickTypeMode {...common} />}
-                {mode === "tap" && <TapMode {...common} />}
+                {mode === "tap" && <TapMode {...common} items={items} />}
                 {mode === "day" && <DaySheetMode {...common} />}
             </div>
 

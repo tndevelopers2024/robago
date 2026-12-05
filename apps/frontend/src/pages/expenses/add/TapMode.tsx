@@ -22,6 +22,7 @@ export default function TapMode({ items, usage, date, save }: Props) {
     const [type, setType] = useState<"All" | ExpenseType>("All");
     const [query, setQuery] = useState("");
     const [picked, setPicked] = useState<ExpenseItemDTO | null>(null);
+    const [subId, setSubId] = useState<string | null>(null);
     const [amount, setAmount] = useState("");
     const [busy, setBusy] = useState(false);
     const [justSaved, setJustSaved] = useState<string | null>(null);
@@ -29,9 +30,17 @@ export default function TapMode({ items, usage, date, save }: Props) {
 
     const tiles = useMemo(() => {
         const q = query.trim().toLowerCase();
+        // One tile per head; its sub-items are chosen on the next screen but still count and can be searched.
+        const family = (head: ExpenseItemDTO) => [head, ...items.filter((i) => i.parentId === head.id)];
+        const uses = (head: ExpenseItemDTO) => family(head).reduce((n, i) => n + (usage.get(i.id)?.count ?? 0), 0);
         return items
-            .filter((i) => (type === "All" || i.type === type) && (!q || i.name.toLowerCase().includes(q)))
-            .sort((a, b) => (usage.get(b.id)?.count ?? 0) - (usage.get(a.id)?.count ?? 0));
+            .filter(
+                (i) =>
+                    !i.parentId &&
+                    (type === "All" || i.type === type) &&
+                    (!q || family(i).some((x) => x.name.toLowerCase().includes(q))),
+            )
+            .sort((a, b) => uses(b) - uses(a));
     }, [items, type, query, usage]);
 
     useEffect(() => {
@@ -47,6 +56,7 @@ export default function TapMode({ items, usage, date, save }: Props) {
             setJustSaved(item.id);
             setTimeout(() => setJustSaved(null), 1400);
             setPicked(null);
+            setSubId(null);
             setAmount("");
         }
     };
@@ -57,7 +67,10 @@ export default function TapMode({ items, usage, date, save }: Props) {
     };
 
     if (picked) {
-        const u = usage.get(picked.id);
+        const subs = items.filter((i) => i.parentId === picked.id);
+        const sub = subs.find((i) => i.id === subId);
+        const target = sub ? { ...sub, name: `${picked.name} · ${sub.name}` } : picked;
+        const u = usage.get(target.id);
         const value = Number(amount) || 0;
         return (
             <div
@@ -67,10 +80,11 @@ export default function TapMode({ items, usage, date, save }: Props) {
                 onKeyDown={(e) => {
                     if (/^\d$/.test(e.key)) press(e.key);
                     else if (e.key === "Backspace") press("⌫");
-                    else if (e.key === "Enter") void commit(picked, value);
+                    else if (e.key === "Enter") void commit(target, value);
                     else if (e.key === "Escape") {
                         e.stopPropagation();
                         setPicked(null);
+                        setSubId(null);
                         setAmount("");
                     }
                 }}
@@ -82,6 +96,7 @@ export default function TapMode({ items, usage, date, save }: Props) {
                         aria-label="Back to items"
                         onClick={() => {
                             setPicked(null);
+                            setSubId(null);
                             setAmount("");
                         }}
                     >
@@ -96,6 +111,30 @@ export default function TapMode({ items, usage, date, save }: Props) {
                     </div>
                 </div>
 
+                {subs.length > 0 && (
+                    <div>
+                        <p className="mb-1.5 text-xs font-medium text-muted-foreground">Which one?</p>
+                        <div className="flex flex-wrap gap-2" role="group" aria-label={`${picked.name} sub-items`}>
+                            {subs.map((s) => (
+                                <button
+                                    key={s.id}
+                                    type="button"
+                                    aria-pressed={subId === s.id}
+                                    onClick={() => setSubId((cur) => (cur === s.id ? null : s.id))}
+                                    className={cn(
+                                        "rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors",
+                                        subId === s.id
+                                            ? "border-primary bg-primary text-primary-foreground"
+                                            : "bg-card hover:border-primary/40",
+                                    )}
+                                >
+                                    {s.name}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
                 {u && u.amounts.length > 0 && (
                     <div>
                         <p className="mb-1.5 text-xs font-medium text-muted-foreground">
@@ -107,7 +146,7 @@ export default function TapMode({ items, usage, date, save }: Props) {
                                     key={a}
                                     type="button"
                                     disabled={busy}
-                                    onClick={() => void commit(picked, a)}
+                                    onClick={() => void commit(target, a)}
                                     className="rounded-2xl border-2 border-primary/30 bg-accent/60 px-5 py-2.5 text-lg font-semibold text-primary transition-all hover:border-primary hover:bg-primary hover:text-primary-foreground active:scale-95"
                                 >
                                     {rupees(a)}
@@ -157,11 +196,11 @@ export default function TapMode({ items, usage, date, save }: Props) {
                 </div>
 
                 <Button
-                    onClick={() => void commit(picked, value)}
+                    onClick={() => void commit(target, value)}
                     disabled={!value || busy}
                     className="h-12 w-full text-base"
                 >
-                    {busy ? "Saving…" : value ? `Add ${rupees(value)} · ${picked.name}` : "Enter an amount"}
+                    {busy ? "Saving…" : value ? `Add ${rupees(value)} · ${target.name}` : "Enter an amount"}
                 </Button>
             </div>
         );

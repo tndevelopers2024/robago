@@ -1,7 +1,7 @@
 // src/pages/expenses/OverviewPage.tsx — "where did my money go this month?"
 import { useMemo, useState, type ReactNode } from "react";
 import { addMonths, format, getDaysInMonth, isSameMonth } from "date-fns";
-import { ArrowDownRight, ArrowUpRight, Lightbulb, Plus, ReceiptText } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, ChevronRight, Lightbulb, Plus, ReceiptText } from "lucide-react";
 import type { ExpenseDTO, ExpenseItemDTO, ExpenseType } from "@robago/shared";
 import ChartCard from "@/components/charts/ChartCard";
 import DonutChart from "@/components/charts/DonutChart";
@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
     buildInsights,
     dailyByType,
+    itemLabel,
     monthKey,
     monthlyByType,
     monthRange,
@@ -22,6 +23,7 @@ import {
     totalsByType,
     TYPE_COLOR,
     TYPES,
+    type ItemSpend,
 } from "@/lib/expenses/calc";
 import { useExpenseItems, useExpenses, useExpenseTotals } from "@/lib/expenses/store";
 import { cn } from "@/lib/utils";
@@ -64,9 +66,14 @@ export default function OverviewPage() {
     const prevTotal = prevRow ? prevRow.General + prevRow.Operational : 0;
     const prevSpend = useMemo(() => {
         const m = new Map<string, number>();
-        for (const t of totalsQ.data ?? []) if (t.month === prevStr) m.set(t.itemId, t.total);
+        // Sub-items count towards their head, the same as in this month's figures.
+        const headOf = new Map(items.map((i) => [i.id, i.parentId ?? i.id]));
+        for (const t of totalsQ.data ?? []) {
+            const id = headOf.get(t.itemId) ?? t.itemId;
+            if (t.month === prevStr) m.set(id, (m.get(id) ?? 0) + t.total);
+        }
         return m;
-    }, [totalsQ.data, prevStr]);
+    }, [totalsQ.data, items, prevStr]);
 
     // Everything below the filter row follows the filter.
     const filtered = useMemo(
@@ -84,7 +91,12 @@ export default function OverviewPage() {
 
     const dailyData: ColumnDatum[] = useMemo(
         () =>
-            dailyByType(filtered.filter((e) => !e.auto), items, dayCount, monthStr).map((d) => ({
+            dailyByType(
+                filtered.filter((e) => !e.auto),
+                items,
+                dayCount,
+                monthStr,
+            ).map((d) => ({
                 key: d.date,
                 label: d.day === 1 || d.day % 5 === 0 ? String(d.day) : "",
                 title: format(new Date(`${d.date}T00:00:00`), "EEE, d MMM"),
@@ -161,7 +173,8 @@ export default function OverviewPage() {
     const change = pctChange(total, prevTotal);
     const elapsed = isCurrent ? new Date().getDate() : dayCount;
     const biggest = dayToDay.reduce<ExpenseDTO | null>((m, e) => (!m || e.amount > m.amount ? e : m), null);
-    const biggestName = biggest ? items.find((i) => i.id === biggest.itemId)?.name : undefined;
+    const biggestItem = biggest ? items.find((i) => i.id === biggest.itemId) : undefined;
+    const biggestName = biggestItem ? itemLabel(biggestItem, new Map(items.map((i) => [i.id, i]))) : undefined;
     // Only dim while another month's numbers stand in; a quiet background refresh must never make the page blink.
     const refreshing = entriesQ.isPlaceholderData || totalsQ.isPlaceholderData;
 
@@ -208,7 +221,10 @@ export default function OverviewPage() {
                                         key={t}
                                         title={`${t}: ${rupees(byType[t])}`}
                                         className="flex min-w-0 items-center rounded-[4px] px-2 text-xs font-semibold text-white"
-                                        style={{ width: `${(byType[t] / total) * 100}%`, background: TYPE_COLOR[t] }}
+                                        style={{
+                                            width: `${(byType[t] / total) * 100}%`,
+                                            background: TYPE_COLOR[t],
+                                        }}
                                     >
                                         {byType[t] / total >= 0.12 && `${Math.round((byType[t] / total) * 100)}%`}
                                     </div>
@@ -217,7 +233,11 @@ export default function OverviewPage() {
                         </div>
                         <SeriesLegend
                             className="mt-2"
-                            series={TYPES.map((t) => ({ id: t, label: t, color: TYPE_COLOR[t] }))}
+                            series={TYPES.map((t) => ({
+                                id: t,
+                                label: t,
+                                color: TYPE_COLOR[t],
+                            }))}
                         />
                     </div>
                 </section>
@@ -299,6 +319,8 @@ export default function OverviewPage() {
                 </div>
                 <span className="text-xs text-muted-foreground">The charts below follow this filter</span>
             </div>
+
+            <SubItemBreakdown spend={spend.filter((r) => r.parts.length > 0)} />
 
             <div className="grid gap-4 xl:grid-cols-2">
                 <ChartCard
@@ -434,6 +456,57 @@ export default function OverviewPage() {
                 </ChartCard>
             </div>
         </div>
+    );
+}
+
+/** Heads that are split into vendors / vehicles: the head's total, opening to what each one came to. */
+function SubItemBreakdown({ spend }: { spend: ItemSpend[] }) {
+    const [open, setOpen] = useState<string | null>(null);
+    if (spend.length === 0) return null;
+    return (
+        <section className="rounded-2xl border bg-card shadow-xs">
+            <h3 className="font-heading border-b px-4 py-3 text-base font-semibold sm:px-5">Breakdown</h3>
+            <ul className="divide-y">
+                {spend.map((r) => {
+                    const isOpen = open === r.item.id;
+                    return (
+                        <li key={r.item.id}>
+                            <button
+                                type="button"
+                                aria-expanded={isOpen}
+                                onClick={() => setOpen(isOpen ? null : r.item.id)}
+                                className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm transition-colors hover:bg-muted/50 sm:px-5"
+                            >
+                                <ChevronRight
+                                    className={cn("size-4 shrink-0 transition-transform", isOpen && "rotate-90")}
+                                />
+                                <span
+                                    className="size-2 shrink-0 rounded-full"
+                                    style={{ background: TYPE_COLOR[r.item.type] }}
+                                />
+                                <span className="min-w-0 flex-1 truncate font-semibold">{r.item.name}</span>
+                                <b className="tabular-nums">{rupees(r.total)}</b>
+                            </button>
+                            {isOpen && (
+                                <ul className="space-y-1 bg-muted/30 px-4 py-2 sm:px-5">
+                                    {r.parts.map((p) => (
+                                        <li key={p.id} className="flex items-center gap-3 py-1 pl-7 text-sm">
+                                            <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                                            <span className="text-xs text-muted-foreground">
+                                                {p.count} {p.count === 1 ? "entry" : "entries"}
+                                            </span>
+                                            <span className="w-24 text-right font-medium tabular-nums">
+                                                {rupees(p.total)}
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </li>
+                    );
+                })}
+            </ul>
+        </section>
     );
 }
 

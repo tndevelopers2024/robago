@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import SheetGrid, { type SheetColumn } from "@/components/sheet/SheetGrid";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { rupees, TYPE_COLOR } from "@/lib/expenses/calc";
+import { rupees, TYPE_COLOR, UNSPECIFIED } from "@/lib/expenses/calc";
 import { useExpenseItems, useExpenseTotals } from "@/lib/expenses/store";
 import { cn } from "@/lib/utils";
 import { useExpensesContext } from "./expensesContext";
@@ -18,6 +18,13 @@ interface Row {
     /** 12 values, Jan → Dec. */
     months: number[];
     total: number;
+    key: string;
+    name: string;
+    /** A line under an expanded head. Its money is already in the head's row, so totals skip it. */
+    sub: boolean;
+    /** True when the head can be expanded. */
+    expandable: boolean;
+    open: boolean;
 }
 
 export default function MonthlyPage() {
@@ -26,6 +33,7 @@ export default function MonthlyPage() {
     const itemsQ = useExpenseItems();
     const totalsQ = useExpenseTotals(`${year}-01`, `${year}-12`);
     const [hideEmpty, setHideEmpty] = useState(true);
+    const [openHead, setOpenHead] = useState<string | null>(null);
 
     const rows = useMemo<Row[]>(() => {
         const per = new Map<string, number[]>();
@@ -34,19 +42,53 @@ export default function MonthlyPage() {
             arr[Number(t.month.slice(5, 7)) - 1] = t.total;
             per.set(t.itemId, arr);
         }
-        return (itemsQ.data ?? [])
-            .map((item) => {
-                const months = per.get(item.id) ?? Array<number>(12).fill(0);
-                return { item, months, total: months.reduce((s, v) => s + v, 0) };
-            })
-            .filter((r) => (r.item.active || r.total > 0) && (!hideEmpty || r.total > 0))
-            .sort((a, b) => (a.item.type === b.item.type ? 0 : a.item.type === "General" ? -1 : 1));
-    }, [itemsQ.data, totalsQ.data, hideEmpty]);
+        const items = itemsQ.data ?? [];
+        const zero = () => Array<number>(12).fill(0);
+        const sum = (m: number[]) => m.reduce((s, v) => s + v, 0);
+        const shown = (active: boolean, total: number) => (active || total > 0) && (!hideEmpty || total > 0);
+        const line = (item: ExpenseItemDTO, months: number[], extra: Partial<Row> = {}): Row => ({
+            item,
+            months,
+            total: sum(months),
+            key: item.id,
+            name: item.name,
+            sub: false,
+            expandable: false,
+            open: false,
+            ...extra,
+        });
+        return items
+            .filter((i) => !i.parentId)
+            .sort((a, b) => (a.type === b.type ? 0 : a.type === "General" ? -1 : 1))
+            .flatMap((head) => {
+                const own = per.get(head.id) ?? zero();
+                const subs = items.filter((i) => i.parentId === head.id);
+                // The head's figure is its own entries plus every sub-item's.
+                const months = own.map((v, m) => v + subs.reduce((s, c) => s + (per.get(c.id)?.[m] ?? 0), 0));
+                if (!shown(head.active, sum(months))) return [];
+                const open = openHead === head.id;
+                const row = line(head, months, { expandable: subs.length > 0, open });
+                if (!open) return [row];
+                const lines = subs
+                    .map((c) => line(c, per.get(c.id) ?? zero(), { sub: true }))
+                    .filter((r) => shown(r.item.active, r.total));
+                if (sum(own) > 0)
+                    lines.push(
+                        line(head, own, {
+                            sub: true,
+                            key: `${head.id}:own`,
+                            name: UNSPECIFIED,
+                        }),
+                    );
+                return [row, ...lines];
+            });
+    }, [itemsQ.data, totalsQ.data, hideEmpty, openHead]);
 
     const maxCell = Math.max(1, ...rows.flatMap((r) => r.months));
-    const grand = rows.reduce((s, r) => s + r.total, 0);
+    const heads = rows.filter((r) => !r.sub);
+    const grand = heads.reduce((s, r) => s + r.total, 0);
     const byType = (t: ExpenseItemDTO["type"]) =>
-        rows.filter((r) => r.item.type === t).reduce((s, r) => s + r.total, 0);
+        heads.filter((r) => r.item.type === t).reduce((s, r) => s + r.total, 0);
 
     const columns = useMemo<SheetColumn<Row>[]>(
         () => [
@@ -56,20 +98,37 @@ export default function MonthlyPage() {
                 header: "Item",
                 width: 220,
                 sticky: true,
-                getValue: (r) => r.item.name,
+                getValue: (r) => r.name,
                 render: (r) => (
-                    <span className="flex items-center gap-2">
-                        <span
-                            className="size-2 shrink-0 rounded-full"
-                            style={{ background: TYPE_COLOR[r.item.type] }}
-                        />
+                    <span className={cn("flex items-center gap-2", r.sub && "pl-8")}>
+                        {r.expandable ? (
+                            <button
+                                type="button"
+                                aria-expanded={r.open}
+                                aria-label={`${r.open ? "Collapse" : "Expand"} ${r.name}`}
+                                onMouseDown={(ev) => ev.stopPropagation()}
+                                onClick={() => setOpenHead(r.open ? null : r.item.id)}
+                                className="-ml-1 grid size-6 shrink-0 place-items-center rounded-md hover:bg-muted"
+                            >
+                                <ChevronRight className={cn("size-4 transition-transform", r.open && "rotate-90")} />
+                            </button>
+                        ) : (
+                            !r.sub && <span className="-ml-1 size-6 shrink-0" />
+                        )}
+                        {!r.sub && (
+                            <span
+                                className="size-2 shrink-0 rounded-full"
+                                style={{ background: TYPE_COLOR[r.item.type] }}
+                            />
+                        )}
                         <span
                             className={cn(
-                                "truncate font-semibold",
+                                "truncate",
+                                r.sub ? "text-muted-foreground" : "font-semibold",
                                 !r.item.active && "text-muted-foreground line-through",
                             )}
                         >
-                            {r.item.name}
+                            {r.name}
                         </span>
                     </span>
                 ),
@@ -106,7 +165,7 @@ export default function MonthlyPage() {
                               : undefined;
                 },
                 footer: (rs) => {
-                    const s = rs.reduce((a, r) => a + (r.months[i] ?? 0), 0);
+                    const s = rs.reduce((a, r) => a + (r.sub ? 0 : (r.months[i] ?? 0)), 0);
                     return s ? rupees(s) : "";
                 },
             })),
@@ -119,7 +178,7 @@ export default function MonthlyPage() {
                 getValue: (r) => r.total,
                 render: (r) => <span className="font-bold">{rupees(r.total)}</span>,
                 cellClassName: () => "bg-muted/60",
-                footer: (rs) => rupees(rs.reduce((s, r) => s + r.total, 0)),
+                footer: (rs) => rupees(rs.reduce((s, r) => s + (r.sub ? 0 : r.total), 0)),
             },
         ],
         [year, maxCell],
@@ -175,7 +234,7 @@ export default function MonthlyPage() {
                 <SheetGrid
                     rows={rows}
                     columns={columns}
-                    getRowId={(r) => r.item.id}
+                    getRowId={(r) => r.key}
                     formatStat={rupees}
                     emptyMessage={`No spending recorded in ${year}.`}
                     heightClass="max-h-[min(76dvh,64rem)]"

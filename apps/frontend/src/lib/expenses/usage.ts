@@ -23,7 +23,7 @@ export function useExpenseUsage(): Map<string, ItemUsage> {
         for (const e of all) {
             const u = usage.get(e.itemId) ?? { count: 0, amounts: [] };
             u.count++;
-            u.amounts = [e.amount, ...u.amounts.filter((a) => a !== e.amount)].slice(0, 3); // newest first
+            if (e.amount > 0) u.amounts = [e.amount, ...u.amounts.filter((a) => a !== e.amount)].slice(0, 3); // newest first
             usage.set(e.itemId, u);
         }
         return usage;
