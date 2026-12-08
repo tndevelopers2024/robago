@@ -57,6 +57,8 @@ interface FormState {
     students: string;
     correspondent: string;
     phone: string;
+    phone2: string;
+    phone3: string;
     reference: string;
     notes: string;
     address: string;
@@ -72,6 +74,8 @@ const fromSchool = (s: SchoolDTO): FormState => ({
     students: s.studentCount === null ? "" : String(s.studentCount),
     correspondent: s.correspondent,
     phone: s.phone,
+    phone2: s.phone2,
+    phone3: s.phone3,
     reference: s.reference,
     notes: s.notes,
     address: s.address,
@@ -124,6 +128,8 @@ function Form({
                   students: "",
                   correspondent: "",
                   phone: "",
+                  phone2: "",
+                  phone3: "",
                   reference: "",
                   notes: "",
                   address: "",
@@ -170,6 +176,8 @@ function Form({
             studentNote: existing && digits === String(existing.studentCount ?? "") ? existing.studentNote : "",
             correspondent: form.correspondent.trim(),
             phone: form.phone.trim(),
+            phone2: form.phone2.trim(),
+            phone3: form.phone3.trim(),
             reference: form.reference.trim(),
             notes: form.notes.trim(),
             address: form.address.trim(),
@@ -273,10 +281,27 @@ function Form({
                     <Field label="Correspondent / contact person">
                         <Input value={form.correspondent} onChange={(e) => set("correspondent", e.target.value)} />
                     </Field>
-                    <Field label="Phone number(s)">
+                    <Field label="Primary contact number">
                         <Input
+                            type="tel"
                             value={form.phone}
                             onChange={(e) => set("phone", e.target.value)}
+                            placeholder="Name – number"
+                        />
+                    </Field>
+                    <Field label="Secondary contact number">
+                        <Input
+                            type="tel"
+                            value={form.phone2}
+                            onChange={(e) => set("phone2", e.target.value)}
+                            placeholder="Name – number"
+                        />
+                    </Field>
+                    <Field label="Additional contact number">
+                        <Input
+                            type="tel"
+                            value={form.phone3}
+                            onChange={(e) => set("phone3", e.target.value)}
                             placeholder="Name – number"
                         />
                     </Field>

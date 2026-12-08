@@ -1,5 +1,6 @@
 // src/lib/crm/exportFiles.ts — PDF / Excel for school payments: one school's payment statement (every order with its
 // ledger), and the all-schools payments report. Both carry the Robago letterhead (see lib/export/brand.ts).
+import { phonesOf } from "@/lib/crm/meta";
 import { format } from "date-fns";
 import type { OrderOverviewDTO, SchoolDTO, SchoolOrderDTO } from "@robago/shared";
 import type { SheetData } from "write-excel-file/browser";
@@ -77,7 +78,7 @@ export function buildSchoolPaymentXlsx(school: SchoolDTO, orders: SchoolOrderDTO
             [{ value: school.name, fontWeight: "bold", fontSize: 13 }],
             [{ value: "Place", ...GREY }, { value: placeLine(school), ...BOLD }],
             ...(school.correspondent ? [[{ value: "Contact", ...GREY }, { value: school.correspondent, ...BOLD }]] : []),
-            ...(school.phone ? [[{ value: "Phone", ...GREY }, { value: school.phone, ...BOLD }]] : []),
+            ...(phonesOf(school).length ? [[{ value: "Phone", ...GREY }, { value: phonesOf(school).join(", "), ...BOLD }]] : []),
             [],
             [{ value: "Total ordered", ...GREY }, moneyCell(t.ordered)],
             [{ value: "Total received", ...GREY }, moneyCell(t.received)],
@@ -122,7 +123,7 @@ export async function buildSchoolPaymentPdf(school: SchoolDTO, orders: SchoolOrd
     const facts: [string, string][] = [
         ["Place", placeLine(school)],
         ...(school.correspondent ? ([["Contact", school.correspondent]] as [string, string][]) : []),
-        ...(school.phone ? ([["Phone", school.phone]] as [string, string][]) : []),
+        ...(phonesOf(school).length ? ([["Phone", phonesOf(school).join(", ")]] as [string, string][]) : []),
     ];
     for (const [k, v] of facts) {
         put(doc, k, MARGIN, y, { color: MUTED });

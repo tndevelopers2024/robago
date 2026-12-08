@@ -1,7 +1,7 @@
 // src/components/AppSidebar.tsx
 import { roleLabel } from "@robago/shared";
 import { useAuth } from "@/context/AuthProvider";
-import menuItems, { isItemActive } from "@/static/menuConfig";
+import menuItems, { isItemActive, type SubPage } from "@/static/menuConfig";
 import { ChevronRight, LogOut, type LucideIcon } from "lucide-react";
 import { Collapsible } from "radix-ui";
 import { useState } from "react";
@@ -26,7 +26,7 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 
-const SECTIONS = ["Overview", "Sales & operations", "People & finance", "Coming soon", "Admin"] as const;
+const SECTIONS = ["Overview", "Sales", "Inventory", "Finance", "People", "Admin"] as const;
 /** The first group (just the Dashboard) needs no heading. */
 const UNLABELLED = new Set<string>(["Overview"]);
 
@@ -51,6 +51,42 @@ const ITEM =
     "group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:size-11! group-data-[collapsible=icon]:rounded-xl group-data-[collapsible=icon]:p-0! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:[&>span:last-child]:hidden " +
     "data-[active=true]:bg-white/10 data-[active=true]:font-semibold data-[active=true]:text-white data-[active=true]:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)]";
 
+const SUB_ITEM =
+    "h-9 rounded-lg px-2.5 text-[13px] text-white/60 hover:bg-white/5 hover:text-white data-[active=true]:bg-linear-to-r data-[active=true]:from-sidebar-primary/25 data-[active=true]:to-transparent data-[active=true]:font-semibold data-[active=true]:text-white";
+
+/** A smaller group inside a menu group (e.g. Schools under Client visits). Open unless you fold it. */
+function SubGroup({ title, icon: Icon, children }: { title: string; icon: LucideIcon; children: React.ReactNode }) {
+    const [open, setOpen] = useState(true);
+    return (
+        <Collapsible.Root asChild open={open} onOpenChange={setOpen}>
+            <SidebarMenuSubItem>
+                <Collapsible.Trigger className="flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-[13px] font-semibold text-white/80 outline-none hover:bg-white/5 hover:text-white focus-visible:ring-2 focus-visible:ring-sidebar-ring">
+                    <Icon className="size-4 text-white/60" />
+                    <span>{title}</span>
+                    <ChevronRight className={cn("ml-auto size-3.5 text-white/40 transition-transform", open && "rotate-90")} />
+                </Collapsible.Trigger>
+                <Collapsible.Content>
+                    <SidebarMenuSub className="mx-0 ml-4 gap-0.5 border-l border-white/10 pr-0 pl-2">{children}</SidebarMenuSub>
+                </Collapsible.Content>
+            </SidebarMenuSubItem>
+        </Collapsible.Root>
+    );
+}
+
+function SoonRow({ title, icon: Icon }: { title: string; icon: LucideIcon }) {
+    return (
+        <SidebarMenuSubItem>
+            <div aria-disabled="true" className="flex h-9 items-center gap-2 px-2.5 text-[13px] text-white/40">
+                <Icon className="size-4 shrink-0" />
+                <span className="truncate">{title}</span>
+                <span className="ml-auto rounded-md bg-white/10 px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-white/60 uppercase">
+                    Soon
+                </span>
+            </div>
+        </SidebarMenuSubItem>
+    );
+}
+
 const AppSidebar = () => {
     const { logout, user, can } = useAuth();
     const location = useLocation();
@@ -58,6 +94,20 @@ const AppSidebar = () => {
     const railOnly = state === "collapsed" && !isMobile;
     // Groups open on their own when you are inside them, and you can still toggle them by hand.
     const [toggled, setToggled] = useState<Record<string, boolean>>({});
+
+    const subLink = (page: SubPage) => {
+        const here = location.pathname === page.url;
+        return (
+            <SidebarMenuSubItem key={page.url}>
+                <SidebarMenuSubButton asChild isActive={here} className={SUB_ITEM}>
+                    <NavLink to={page.url} onClick={() => setOpenMobile(false)}>
+                        <page.icon className={here ? "text-sidebar-primary" : "text-white/50"} />
+                        <span>{page.title}</span>
+                    </NavLink>
+                </SidebarMenuSubButton>
+            </SidebarMenuSubItem>
+        );
+    };
 
     const initials = (user?.name ?? "?")
         .split(" ")
@@ -86,7 +136,7 @@ const AppSidebar = () => {
             <SidebarContent className="scrollbar-none gap-0 px-2 py-2">
                 {SECTIONS.map((section) => {
                     const items = menuItems.filter(
-                        (i) => i.section === section && (!i.permission || can(i.permission)),
+                        (i) => i.section === section && (!i.permission || can(i.permission)) && !(i.unless && can(i.unless)),
                     );
                     if (!items.length) return null;
                     return (
@@ -126,30 +176,15 @@ const AppSidebar = () => {
                                                     <Collapsible.Content>
                                                         <SidebarMenuSub className="mx-0 mt-1.5 ml-[22px] gap-0.5 border-l border-white/10 pr-0 pl-3">
                                                             {item.children.map((child) => {
-                                                                const childActive = location.pathname === child.url;
-                                                                return (
-                                                                    <SidebarMenuSubItem key={child.url}>
-                                                                        <SidebarMenuSubButton
-                                                                            asChild
-                                                                            isActive={childActive}
-                                                                            className="h-9 rounded-lg px-2.5 text-[13px] text-white/60 hover:bg-white/5 hover:text-white data-[active=true]:bg-linear-to-r data-[active=true]:from-sidebar-primary/25 data-[active=true]:to-transparent data-[active=true]:font-semibold data-[active=true]:text-white"
-                                                                        >
-                                                                            <NavLink
-                                                                                to={child.url}
-                                                                                onClick={() => setOpenMobile(false)}
-                                                                            >
-                                                                                <child.icon
-                                                                                    className={
-                                                                                        childActive
-                                                                                            ? "text-sidebar-primary"
-                                                                                            : "text-white/50"
-                                                                                    }
-                                                                                />
-                                                                                <span>{child.title}</span>
-                                                                            </NavLink>
-                                                                        </SidebarMenuSubButton>
-                                                                    </SidebarMenuSubItem>
-                                                                );
+                                                                if ("soon" in child) return <SoonRow key={child.title} {...child} />;
+                                                                if ("pages" in child) {
+                                                                    return (
+                                                                        <SubGroup key={child.title} title={child.title} icon={child.icon}>
+                                                                            {child.pages.map(subLink)}
+                                                                        </SubGroup>
+                                                                    );
+                                                                }
+                                                                return subLink(child);
                                                             })}
                                                         </SidebarMenuSub>
                                                     </Collapsible.Content>

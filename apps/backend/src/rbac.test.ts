@@ -28,11 +28,11 @@ describe("the permission table", () => {
         for (const p of Object.values(Permission)) expect(can(UserRole.SuperAdmin, p)).toBe(true);
     });
 
-    it("a manager gets inventory work — and not one money, people or user permission", () => {
-        for (const p of [Permission.InventoryView, Permission.InventoryManage, Permission.TransactionsRecord, Permission.CatalogManage]) {
+    it("a manager gets inventory work and data entry — never totals, people or users", () => {
+        for (const p of [Permission.InventoryView, Permission.InventoryManage, Permission.TransactionsRecord, Permission.CatalogManage, Permission.ExpensesEntry, Permission.AccountsEntry]) {
             expect(can(UserRole.Manager, p)).toBe(true);
         }
-        for (const p of [Permission.StaffManage, Permission.ExpensesManage, Permission.AccountsManage, Permission.UsersManage, Permission.CatalogDelete, Permission.TransactionsEdit]) {
+        for (const p of [Permission.StaffManage, Permission.ExpensesManage, Permission.AccountsManage, Permission.UsersManage, Permission.CatalogDelete, Permission.TransactionsEdit, Permission.InventoryValue]) {
             expect(can(UserRole.Manager, p)).toBe(false);
         }
     });
@@ -57,13 +57,16 @@ describe("routes a MANAGER must be locked out of (403)", () => {
         ["post", "/api/v1/staff"],
         ["get", "/api/v1/staff/ledger?month=2026-11"],
         ["put", "/api/v1/staff/payments"],
-        ["get", "/api/v1/expenses/items"],
-        ["post", "/api/v1/expenses"],
-        ["post", "/api/v1/expenses/bulk"],
+        ["get", "/api/v1/expenses?month=2026-11"],
+        ["get", "/api/v1/expenses/totals?from=2026-01&to=2026-11"],
+        ["post", "/api/v1/expenses/items"],
+        ["patch", `/api/v1/expenses/${ID}`],
+        ["delete", `/api/v1/expenses/${ID}`],
         ["get", "/api/v1/accounts"],
         ["get", "/api/v1/accounts/summary"],
         ["get", "/api/v1/accounts/activity"],
-        ["post", `/api/v1/accounts/${ID}/entries`],
+        ["get", `/api/v1/accounts/${ID}`],
+        ["patch", `/api/v1/accounts/${ID}`],
         ["post", `/api/v1/accounts/${ID}/reminders`],
         ["post", `/api/v1/accounts/entries/${ID}/void`],
         ["get", "/api/v1/users"],

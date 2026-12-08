@@ -6,7 +6,7 @@ import menuItems, { isItemActive } from "@/static/menuConfig";
 export function BottomNav() {
     const location = useLocation();
     const { can } = useAuth();
-    const items = menuItems.filter((item) => item.inBottomNav && (!item.permission || can(item.permission)));
+    const items = menuItems.filter((item) => item.inBottomNav && (!item.permission || can(item.permission)) && !(item.unless && can(item.unless)));
 
     return (
         <nav

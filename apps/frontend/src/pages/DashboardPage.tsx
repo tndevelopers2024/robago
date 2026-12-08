@@ -23,9 +23,10 @@ export default function DashboardPage() {
     const { user, can } = useAuth();
     // The staff / payroll / spending cards read admin-only data, so only people allowed to see it get them.
     const showMoney = can(Permission.StaffManage) && can(Permission.ExpensesManage);
-    const { data: inventory, isLoading: inventoryLoading } = useInventoryQuery();
+    const showStock = can(Permission.InventoryView);
+    const { data: inventory, isLoading: inventoryLoading } = useInventoryQuery({}, showStock);
     const { data: warehouses, isLoading: warehousesLoading } = warehouseQueries.useList();
-    const { data: alerts, isLoading: alertsLoading } = useInventoryAlertsQuery();
+    const { data: alerts, isLoading: alertsLoading } = useInventoryAlertsQuery(showStock);
 
     const lowItems = useMemo(() => [...(alerts?.rawMaterials ?? []), ...(alerts?.finishedProducts ?? [])], [alerts]);
 
@@ -67,17 +68,19 @@ export default function DashboardPage() {
                 {showMoney && (
                     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                         <AdminKpis />
-                        <LowStockKpi count={lowItems.length} loading={alertsLoading} delay={240} />
+                        {showStock && <LowStockKpi count={lowItems.length} loading={alertsLoading} delay={240} />}
                     </div>
                 )}
 
                 <div className={showMoney ? "grid gap-4 lg:grid-cols-2 xl:grid-cols-3" : "grid gap-4 lg:grid-cols-2"}>
                     {can(Permission.ExpensesManage) && <SpendingCard delay={160} />}
-                    <StockSplitCard godown={godown} factory={factory} loading={loading} delay={200} />
-                    <LowStockList items={lowItems} loading={alertsLoading} delay={240} />
+                    {can(Permission.InventoryValue) && (
+                        <StockSplitCard godown={godown} factory={factory} loading={loading} delay={200} />
+                    )}
+                    {showStock && <LowStockList items={lowItems} loading={alertsLoading} delay={240} />}
                 </div>
 
-                <LedgerCard delay={280} />
+                {showStock && <LedgerCard delay={280} />}
             </div>
         </div>
     );

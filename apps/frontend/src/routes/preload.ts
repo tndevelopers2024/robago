@@ -34,6 +34,8 @@ export function preloadRoutes(): Promise<unknown> {
         import("@/pages/manage/SuppliersPage"),
         import("@/pages/manage/ProductionUnitsPage"),
         import("@/pages/manage/UsersPage"),
+        import("@/pages/entry/ExpenseEntryPage"),
+        import("@/pages/entry/AccountEntryPage"),
         import("@/pages/NotFound"),
     ]);
 }

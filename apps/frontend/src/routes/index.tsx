@@ -38,6 +38,8 @@ const WarehousesPage = lazy(() => import("@/pages/manage/WarehousesPage"));
 const SuppliersPage = lazy(() => import("@/pages/manage/SuppliersPage"));
 const ProductionUnitsPage = lazy(() => import("@/pages/manage/ProductionUnitsPage"));
 const UsersPage = lazy(() => import("@/pages/manage/UsersPage"));
+const ExpenseEntryPage = lazy(() => import("@/pages/entry/ExpenseEntryPage"));
+const AccountEntryPage = lazy(() => import("@/pages/entry/AccountEntryPage"));
 const NotFoundPage = lazy(() => import("@/pages/NotFound"));
 
 /** Pages are loaded lazily; the one persistent loading boundary lives in RootLayout, so there is nothing to wrap here. */
@@ -108,6 +110,14 @@ export const router = createBrowserRouter([
                                     ],
                                 },
                                 ],
+                            },
+                            {
+                                element: <PermissionRoute permission={Permission.ExpensesEntry} />,
+                                children: [{ path: "entry/expenses", element: withSuspense(ExpenseEntryPage) }],
+                            },
+                            {
+                                element: <PermissionRoute permission={Permission.AccountsEntry} />,
+                                children: [{ path: "entry/accounts", element: withSuspense(AccountEntryPage) }],
                             },
                             {
                                 element: <PermissionRoute permission={Permission.CrmManage} />,

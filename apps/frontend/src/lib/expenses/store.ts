@@ -27,11 +27,12 @@ export const expenseKeys = {
 export function useExpenseItems() {
     return useQuery({ queryKey: expenseKeys.items(), queryFn: api.getItems });
 }
-export function useExpenses(month: string) {
+export function useExpenses(month: string, enabled = true) {
     // Keep the previous month on screen (dimmed) while the next one loads — no skeleton flash.
     return useQuery({
         queryKey: expenseKeys.month(month),
         queryFn: () => api.getExpenses(month),
+        enabled,
         placeholderData: keepPreviousData,
     });
 }

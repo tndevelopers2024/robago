@@ -60,6 +60,7 @@ export const BOARD_LABEL: Record<SchoolBoard, string> = {
     cbse: "CBSE",
     icse: "ICSE",
     matric: "Matriculation",
+    matric_cbse: "Matriculation + CBSE",
     state: "State board",
     other: "Board not set",
 };
@@ -72,6 +73,15 @@ export function studentsText(s: Pick<SchoolDTO, "studentCount" | "studentNote">)
     if (s.studentNote) return s.studentNote;
     return s.studentCount === null ? "" : s.studentCount.toLocaleString("en-IN");
 }
+
+/** A school offering both streams is found under "CBSE" and under "Matriculation" too. */
+export const matchesBoard = (school: SchoolBoard, wanted: SchoolBoard) =>
+    school === wanted ||
+    (school === SchoolBoard.MatricCBSE && (wanted === SchoolBoard.CBSE || wanted === SchoolBoard.Matric));
+
+/** The school's contact numbers that are filled in, primary first. */
+export const phonesOf = (s: Pick<SchoolDTO, "phone" | "phone2" | "phone3">) =>
+    [s.phone, s.phone2, s.phone3].filter(Boolean);
 
 /** A phone string may hold several numbers and names; pull out the first dialable number. */
 export function firstPhone(raw: string): string {
@@ -96,7 +106,7 @@ export function nearbyProspects(
     maxKm = Infinity,
     sameDistrictOnly = true,
 ): WithDistance[] {
-    const boardRank: Record<string, number> = { cbse: 0, icse: 0, matric: 1, state: 2, other: 3 };
+    const boardRank: Record<string, number> = { cbse: 0, icse: 0, matric_cbse: 0, matric: 1, state: 2, other: 3 };
     const origin = locate(of);
     return all
         .filter((s) => s.id !== of.id && isProspect(s) && (!sameDistrictOnly || s.district === of.district))

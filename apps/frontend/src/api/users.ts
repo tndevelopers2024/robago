@@ -21,3 +21,13 @@ export async function updateUser(phoneNumber: string, input: UpdateUserInput): P
 export async function deleteUser(phoneNumber: string): Promise<void> {
     await axiosInstance.delete(`/users/${phoneNumber}`);
 }
+
+export async function getManagerPermissions(): Promise<string[]> {
+    const { data } = await axiosInstance.get<{ permissions: string[] }>("/users/manager-permissions");
+    return data.permissions;
+}
+
+export async function setManagerPermissions(permissions: string[]): Promise<string[]> {
+    const { data } = await axiosInstance.put<{ permissions: string[] }>("/users/manager-permissions", { permissions });
+    return data.permissions;
+}

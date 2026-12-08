@@ -7,15 +7,17 @@ import { getErrorMessage } from "@/lib/errors";
 import type { InventoryDTO } from "@/types";
 import type { CreateInventoryInput, UpdateInventoryInput } from "@robago/shared";
 
-export function useInventoryQuery(filters: InventoryFilters = {}) {
+export function useInventoryQuery(filters: InventoryFilters = {}, enabled = true) {
     return useQuery({
+        enabled,
         queryKey: queryKeys.inventory.list(filters),
         queryFn: () => inventoryApi.getInventory(filters),
     });
 }
 
-export function useInventoryAlertsQuery() {
+export function useInventoryAlertsQuery(enabled = true) {
     return useQuery({
+        enabled,
         queryKey: queryKeys.inventory.alerts(),
         queryFn: () => inventoryApi.getInventoryAlerts(),
     });

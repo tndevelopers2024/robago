@@ -19,7 +19,8 @@ import TransactionDialog from "@/components/domain/inventory/TransactionDialog";
 import { useInventoryDetailQuery } from "@/hooks/queries/useInventoryQueries";
 import { ArrowLeft, Plus } from "lucide-react";
 import { format } from "date-fns";
-import { ProductType, TransactionType } from "@robago/shared";
+import { ProductType, TransactionType, Permission } from "@robago/shared";
+import { useAuth } from "@/context/AuthProvider";
 import type { TransactionDTO } from "@/types";
 
 function formatINR(val: number): string {
@@ -34,6 +35,8 @@ export default function InventoryDetailPage() {
     const { id } = useParams<{ id: string }>();
     const { data, isLoading } = useInventoryDetailQuery(id);
     const [typeFilter, setTypeFilter] = useState<string>("All");
+    const { can } = useAuth();
+    const showValue = can(Permission.InventoryValue);
 
     const { inventory, transactions } = data ?? {};
 
@@ -162,6 +165,7 @@ export default function InventoryDetailPage() {
                         </CardDescription>
                     </div>
 
+                    {can(Permission.TransactionsRecord) && (
                     <TransactionDialog
                         inventoryId={inventory._id}
                         productType={inventory.productId.type}
@@ -172,6 +176,7 @@ export default function InventoryDetailPage() {
                             </Button>
                         }
                     />
+                    )}
                 </CardHeader>
 
                 <CardContent className="pt-6">
@@ -197,14 +202,16 @@ export default function InventoryDetailPage() {
                             </dd>
                         </div>
 
-                        <div className="rounded-lg bg-slate-50 p-3.5 border border-slate-100">
-                            <dt className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-                                Total Valuation
-                            </dt>
-                            <dd className="mt-1 text-2xl font-bold text-primary">
-                                {formatINR(inventory.price * inventory.quantity)}
-                            </dd>
-                        </div>
+                        {showValue && (
+                            <div className="rounded-lg bg-slate-50 p-3.5 border border-slate-100">
+                                <dt className="text-xs font-medium text-slate-500 uppercase tracking-wider">
+                                    Total Valuation
+                                </dt>
+                                <dd className="mt-1 text-2xl font-bold text-primary">
+                                    {formatINR(inventory.price * inventory.quantity)}
+                                </dd>
+                            </div>
+                        )}
 
                         <div className="rounded-lg bg-slate-50 p-3.5 border border-slate-100">
                             <dt className="text-xs font-medium text-slate-500 uppercase tracking-wider">

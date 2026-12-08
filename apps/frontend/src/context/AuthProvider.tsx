@@ -75,6 +75,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         };
     }, []);
 
+    // A super admin may change what managers can do; pick that up when the app comes back into view.
+    const signedIn = Boolean(user);
+    useEffect(() => {
+        if (!signedIn) return;
+        const refresh = () => void authApi.fetchMe().then(setUser, () => {});
+        window.addEventListener("focus", refresh);
+        return () => window.removeEventListener("focus", refresh);
+    }, [signedIn]);
+
     useEffect(() => {
         return onForcedLogout(() => {
             clearAuthTokens();
@@ -90,7 +99,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             user,
             isBootstrapping,
             isPending,
-            can: (permission) => roleCan(user?.role, permission),
+            can: (permission) => user?.permissions?.includes(permission) ?? roleCan(user?.role, permission),
             login: async (phoneNumber, passcode) => {
                 setIsPending(true);
                 try {

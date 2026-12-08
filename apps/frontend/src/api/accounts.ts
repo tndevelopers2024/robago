@@ -10,6 +10,7 @@ import type {
     CreateAccountInput,
     CreateEntryInput,
     EntryDTO,
+    PartyDTO,
     SendReminderInput,
     UpdateAccountInput,
     VoidEntryInput,
@@ -21,6 +22,9 @@ export async function getAccounts(kind?: AccountKind, archived = false): Promise
             params: { ...(kind ? { kind } : {}), ...(archived ? { archived: "true" } : {}) },
         })
     ).data;
+}
+export async function getParties(): Promise<PartyDTO[]> {
+    return (await axiosInstance.get<PartyDTO[]>("/accounts/parties")).data;
 }
 export async function getAccount(id: string): Promise<AccountDetailDTO> {
     return (await axiosInstance.get<AccountDetailDTO>(`/accounts/${id}`)).data;

@@ -174,3 +174,10 @@ export interface AccountsSummaryDTO {
     thisMonth: { paidOut: number; collected: number };
     emailConfigured: boolean;
 }
+
+/** A creditor / debtor as seen by someone who may only record entries: no figures. */
+export interface PartyDTO {
+    id: string;
+    name: string;
+    kind: AccountKind;
+}

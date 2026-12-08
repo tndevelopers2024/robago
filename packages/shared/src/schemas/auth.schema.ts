@@ -18,6 +18,8 @@ export const loginSchema = z.object({
 export type LoginInput = z.infer<typeof loginSchema>;
 
 export const userDtoSchema = z.object({
+    /** What this person may do right now (sent with login and /auth/me). */
+    permissions: z.array(z.string()).optional(),
     id: z.string(),
     phoneNumber: z.string(),
     name: z.string(),
@@ -35,3 +37,5 @@ export const refreshResponseSchema = z.object({
     accessToken: z.string(),
 });
 export type RefreshResponse = z.infer<typeof refreshResponseSchema>;
+
+export const managerPermissionsSchema = z.object({ permissions: z.array(z.string()).max(50) });

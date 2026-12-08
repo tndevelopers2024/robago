@@ -6,7 +6,7 @@ import SheetGrid, { type SheetColumn } from "@/components/sheet/SheetGrid";
 import { niceDate } from "@/lib/accounts/format";
 import { kmText } from "@/lib/crm/geo";
 import { mapsHint, mapsUrl } from "@/lib/crm/maps";
-import { BOARD_LABEL, followUpDue, isProspect, STAGE, studentsText } from "@/lib/crm/meta";
+import { BOARD_LABEL, followUpDue, isProspect, phonesOf, STAGE, studentsText } from "@/lib/crm/meta";
 import { cn } from "@/lib/utils";
 import { StageChip } from "./crmUi";
 
@@ -144,11 +144,11 @@ export default function SchoolsSheet({
                 label: "Contact",
                 header: "Contact",
                 width: 190,
-                getValue: (r) => r.phone,
+                getValue: (r) => phonesOf(r).join(", "),
                 render: (r) =>
-                    r.phone ? (
-                        <span className="truncate" title={r.phone}>
-                            {r.phone}
+                    phonesOf(r).length ? (
+                        <span className="truncate" title={phonesOf(r).join(", ")}>
+                            {phonesOf(r).join(", ")}
                         </span>
                     ) : (
                         dash

@@ -5,6 +5,8 @@ import { useMemo, useState } from "react";
 import { addDays, format, isSameMonth } from "date-fns";
 import { LayoutGrid, ListChecks, Zap, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
+import { Permission } from "@robago/shared";
+import { useAuth } from "@/context/AuthProvider";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { getErrorMessage } from "@/lib/errors";
@@ -63,7 +65,8 @@ function Body({ onOpenChange, month }: { onOpenChange: (o: boolean) => void; mon
         const byId = new Map(items.map((i) => [i.id, i]));
         return items.map((i) => ({ ...i, name: itemLabel(i, byId) }));
     }, [items]);
-    const usage = useExpenseUsage();
+    const manage = useAuth().can(Permission.ExpensesManage);
+    const usage = useExpenseUsage(manage);
 
     const today = format(new Date(), "yyyy-MM-dd");
     const yesterday = format(addDays(new Date(), -1), "yyyy-MM-dd");
@@ -86,13 +89,13 @@ function Body({ onOpenChange, month }: { onOpenChange: (o: boolean) => void; mon
             const created = await expenseActions.addExpenses(entries);
             setAdded((n) => n + created.length);
             toast.success(`${label} · ${rupees(created.reduce((s, e) => s + e.amount, 0))}`, {
-                action: {
+                action: manage ? {
                     label: "Undo",
                     onClick: () => {
                         created.forEach((e) => void expenseActions.deleteExpense(e));
                         setAdded((n) => Math.max(0, n - created.length));
                     },
-                },
+                } : undefined,
             });
             return true;
         } catch (err) {
@@ -186,13 +189,13 @@ function Body({ onOpenChange, month }: { onOpenChange: (o: boolean) => void; mon
             </DialogHeader>
 
             <div className="scrollbar-thin min-h-[20rem] flex-1 overflow-y-auto px-5 py-4">
-                {mode === "type" && <QuickTypeMode {...common} />}
+                {mode === "type" && <QuickTypeMode {...common} canCreate={manage} />}
                 {mode === "tap" && <TapMode {...common} items={items} />}
                 {mode === "day" && <DaySheetMode {...common} />}
             </div>
 
             <div className="flex items-center justify-between gap-2 border-t bg-background px-5 py-3">
-                <p className="text-xs text-muted-foreground">Every save has an Undo.</p>
+                <p className="text-xs text-muted-foreground">{manage ? "Every save has an Undo." : ""}</p>
                 <Button variant="outline" onClick={() => onOpenChange(false)}>
                     Done
                 </Button>

@@ -34,7 +34,7 @@ import { kmBetween, placeAll } from "@/lib/crm/geo";
 import { districtInfos, summarizeState, type StateSummary } from "@/lib/crm/districts";
 import { getErrorMessage } from "@/lib/errors";
 import { crmActions, useDistrictPlan, useSchools } from "@/lib/crm/store";
-import { BOARDS, districtCounts, followUpDue, isProspect, nearbyProspects, STAGES, VISIT_STAGES } from "@/lib/crm/meta";
+import { BOARDS, districtCounts, followUpDue, isProspect, matchesBoard, nearbyProspects, phonesOf, STAGES, VISIT_STAGES } from "@/lib/crm/meta";
 import { cn } from "@/lib/utils";
 import DistrictPlanner from "./DistrictPlanner";
 import SchoolCard from "./SchoolCard";
@@ -84,7 +84,7 @@ const PLAN_KEY = "robago_crm_plan";
 const VIEW_KEY = "robago_crm_view";
 const STATS_KEY = "robago_crm_stats";
 const today = () => new Date().toISOString().slice(0, 10);
-const BOARD_RANK: Record<string, number> = { cbse: 0, icse: 0, matric: 1, state: 2, other: 3 };
+const BOARD_RANK: Record<string, number> = { cbse: 0, matric_cbse: 0, icse: 0, matric: 1, state: 2, other: 3 };
 
 export default function SchoolsPage() {
     const q = useSchools();
@@ -263,12 +263,12 @@ export default function SchoolsPage() {
             .filter(
                 (s) =>
                     (tab === "all" || (tab === "prospects") === isProspect(s)) &&
-                    (!board || s.board === board) &&
+                    (!board || matchesBoard(s.board, board)) &&
                     (!stage || s.stage === stage) &&
                     (!dueOnly || followUpDue(s)) &&
                     (!plan || radius === null || (distances.get(s.id) ?? Infinity) <= radius) &&
                     (!needle ||
-                        `${s.name} ${s.place} ${s.district} ${s.phone} ${s.correspondent} ${s.status} ${s.reference}`
+                        `${s.name} ${s.place} ${s.district} ${phonesOf(s).join(" ")} ${s.correspondent} ${s.status} ${s.reference}`
                             .toLowerCase()
                             .includes(needle)),
             )

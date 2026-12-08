@@ -24,6 +24,8 @@ const schoolSchema = new Schema(
         correspondent: { type: String, default: "" },
         metWith: { type: String, default: "" },
         phone: { type: String, default: "" },
+        phone2: { type: String, default: "" },
+        phone3: { type: String, default: "" },
         reference: { type: String, default: "" },
         notes: { type: String, default: "" },
         address: { type: String, default: "" },

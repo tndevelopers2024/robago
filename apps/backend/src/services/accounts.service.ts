@@ -17,6 +17,7 @@ import {
     type CreateAccountInput,
     type CreateEntryInput,
     type EntryDTO,
+    type PartyDTO,
     type SendReminderInput,
     type UpdateAccountInput,
     type VoidEntryInput,
@@ -218,6 +219,12 @@ export async function listAccounts(kind?: AccountKind, includeArchived = false):
     const docs = await Account.find({ ...(kind ? { kind } : {}), ...(includeArchived ? {} : { active: true }) }).sort({ _id: 1 });
     const totals = await totalsFor(docs.map((d) => d._id));
     return docs.map((d) => toAccountDTO(d as unknown as AccountDoc, totals.get(String(d._id))));
+}
+
+/** Names only, for people who record entries but may not see balances. */
+export async function listParties(): Promise<PartyDTO[]> {
+    const docs = await Account.find({ active: true }).sort({ nameKey: 1 }).select("name kind").lean();
+    return docs.map((d) => ({ id: String(d._id), name: d.name, kind: d.kind as AccountKind }));
 }
 
 export async function getAccountDetail(id: string): Promise<AccountDetailDTO> {

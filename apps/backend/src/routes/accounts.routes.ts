@@ -17,8 +17,16 @@ import {
 
 const router = Router();
 
-// Money owed and owing is for super admins only.
-router.use(requireAuth, requirePermission(Permission.AccountsManage));
+router.use(requireAuth);
+
+// Entering: names only, add a name, add a ledger entry. No balance or history comes back from these.
+const canEnter = requirePermission(Permission.AccountsEntry);
+router.get("/parties", canEnter, c.parties);
+router.post("/", canEnter, validateBody(createAccountSchema), c.create);
+router.post("/:id/entries", canEnter, validateBody(createEntrySchema), c.addEntry);
+
+// Everything else is for super admins.
+router.use(requirePermission(Permission.AccountsManage));
 
 // Fixed paths before "/:id".
 router.get("/summary", c.summary);
@@ -26,10 +34,8 @@ router.get("/activity", validateQuery(activityQuerySchema), c.activity);
 router.post("/entries/:entryId/void", validateBody(voidEntrySchema), c.voidEntry);
 
 router.get("/", validateQuery(accountListQuerySchema), c.list);
-router.post("/", validateBody(createAccountSchema), c.create);
 router.get("/:id", c.detail);
 router.patch("/:id", validateBody(updateAccountSchema), c.update);
-router.post("/:id/entries", validateBody(createEntrySchema), c.addEntry);
 router.post("/:id/reminders", validateBody(sendReminderSchema), c.remind);
 
 export default router;

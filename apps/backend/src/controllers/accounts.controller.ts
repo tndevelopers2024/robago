@@ -2,14 +2,16 @@
 import type { Request, Response } from "express";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import * as accounts from "../services/accounts.service.js";
-import type {
-    AccountListQuery,
-    ActivityQuery,
-    CreateAccountInput,
-    CreateEntryInput,
-    SendReminderInput,
-    UpdateAccountInput,
-    VoidEntryInput,
+import { userCan } from "../services/permissions.service.js";
+import {
+    Permission,
+    type AccountListQuery,
+    type ActivityQuery,
+    type CreateAccountInput,
+    type CreateEntryInput,
+    type SendReminderInput,
+    type UpdateAccountInput,
+    type VoidEntryInput,
 } from "@robago/shared";
 
 const id = (req: Request) => req.params.id as string;
@@ -29,8 +31,14 @@ export const activity = asyncHandler(async (req: Request, res: Response) => {
 export const detail = asyncHandler(async (req: Request, res: Response) => {
     res.status(200).json(await accounts.getAccountDetail(id(req)));
 });
+export const parties = asyncHandler(async (_req: Request, res: Response) => {
+    res.status(200).json(await accounts.listParties());
+});
 export const create = asyncHandler(async (req: Request, res: Response) => {
-    res.status(201).json(await accounts.createAccount(req.body as CreateAccountInput, await actor(req)));
+    const created = await accounts.createAccount(req.body as CreateAccountInput, await actor(req));
+    // Someone who may only enter gets the name back, not the money figures.
+    const { id, name, kind } = created;
+    res.status(201).json((await userCan(req.user?.role, Permission.AccountsManage)) ? created : { id, name, kind });
 });
 export const update = asyncHandler(async (req: Request, res: Response) => {
     res.status(200).json(await accounts.updateAccount(id(req), req.body as UpdateAccountInput, await actor(req)));

@@ -9,7 +9,7 @@ import { createTransactionSchema, updateTransactionSchema, Permission } from "@r
 const router = Router();
 router.use(requireAuth);
 
-router.get("/recent", transactionController.recent);
+router.get("/recent", requirePermission(Permission.InventoryView), transactionController.recent);
 router.post("/", requirePermission(Permission.TransactionsRecord), validateBody(createTransactionSchema), transactionController.create);
 router.patch(
     "/:id",

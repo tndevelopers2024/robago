@@ -31,7 +31,7 @@ describe("expenses API guards & validation", () => {
     it("401 without a token, 403 for non-admins", async () => {
         const { app, user } = await ctx();
         expect((await request(app).get("/api/v1/expenses/items")).status).toBe(401);
-        expect((await request(app).get("/api/v1/expenses/items").set("Authorization", `Bearer ${user}`)).status).toBe(403);
+        expect((await request(app).get("/api/v1/expenses?month=2026-11").set("Authorization", `Bearer ${user}`)).status).toBe(403);
     });
 
     it("rejects a zero or negative amount", async () => {

@@ -5,6 +5,7 @@ import DataTable from "@/components/shared/DataTable";
 import ConfirmDeleteDialog from "@/components/shared/ConfirmDeleteDialog";
 import { Permission, roleLabel } from "@robago/shared";
 import UserForm from "@/components/domain/manage/UserForm";
+import ManagerAccess from "@/components/domain/manage/ManagerAccess";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -92,6 +93,8 @@ export default function UsersPage() {
                 isLoading={isLoading}
                 emptyMessage="No users yet — create one to get started."
             />
+
+            <ManagerAccess />
 
             <Dialog open={Boolean(editing)} onOpenChange={(open) => !open && setEditing(null)}>
                 <DialogContent>

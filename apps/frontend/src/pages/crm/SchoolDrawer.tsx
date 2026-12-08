@@ -32,7 +32,7 @@ import { ago, money, niceDate, todayIso } from "@/lib/accounts/format";
 import { kmText } from "@/lib/crm/geo";
 import { directionsUrl, mapsHint, mapsUrl } from "@/lib/crm/maps";
 import { crmActions, useSchoolDetail, useSchools } from "@/lib/crm/store";
-import { BOARD_LABEL, districtCounts, firstPhone, followUpDue, isProspect, nearbyProspects, STAGE, studentsText } from "@/lib/crm/meta";
+import { BOARD_LABEL, districtCounts, firstPhone, followUpDue, isProspect, nearbyProspects, phonesOf, STAGE, studentsText } from "@/lib/crm/meta";
 import { followUpDue as payFollowUpDue, orderTotals } from "@/lib/crm/payments";
 import { cn } from "@/lib/utils";
 import { ActorChip } from "@/pages/accounts/accountsUi";
@@ -108,7 +108,7 @@ function Body({
     const nearby = nearbyProspects(all, school, 15);
     const counts = districtCounts(all);
     const prospect = isProspect(school);
-    const phone = firstPhone(school.phone);
+    const phone = firstPhone(phonesOf(school).join(", "));
     const totals = orderTotals(orders);
     const today = todayIso();
     const payAlert = orders.some((o) => o.status !== "cancelled" && o.balance > 0 && payFollowUpDue(o, today));
@@ -127,7 +127,9 @@ function Body({
         ["Address", school.address],
         ["Correspondent", school.correspondent],
         ["Last met", school.metWith],
-        ["Phone", school.phone],
+        ["Primary number", school.phone],
+        ["Secondary number", school.phone2],
+        ["Additional number", school.phone3],
         ["Students", studentsText(school)],
         ["Reference", school.reference],
     ];

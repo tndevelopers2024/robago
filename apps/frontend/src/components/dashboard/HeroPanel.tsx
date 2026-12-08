@@ -35,6 +35,8 @@ function greeting(): string {
 
 const ACTIONS = [
     { to: "/expenses/overview?add=1", label: "Add expense", icon: Plus, needs: Permission.ExpensesManage },
+    { to: "/entry/expenses", label: "Add expense", icon: Plus, needs: Permission.ExpensesEntry, unless: Permission.ExpensesManage },
+    { to: "/entry/accounts", label: "Account entry", icon: ReceiptText, needs: Permission.AccountsEntry, unless: Permission.AccountsManage },
     { to: "/staff/attendance", label: "Mark attendance", icon: CalendarCheck2, needs: Permission.StaffManage },
     { to: "/inventory", label: "Stock & transactions", icon: Package, needs: Permission.InventoryView },
     { to: "/expenses/overview", label: "Spending report", icon: ReceiptText, needs: Permission.ExpensesManage },
@@ -68,19 +70,26 @@ export default function HeroPanel({
                         {greeting()}
                         {name ? `, ${name.split(" ")[0]}` : ""} · {format(new Date(), "EEEE, d MMMM")}
                     </p>
-                    <p className="mt-5 text-xs font-semibold tracking-[0.16em] text-white/50 uppercase">
-                        Total inventory value
-                    </p>
-                    {loading ? (
-                        <Skeleton className="mt-2 h-14 w-72 bg-white/10" />
-                    ) : (
-                        <p className="mt-1 text-5xl font-semibold tracking-tight sm:text-6xl">
-                            <AnimatedNumber value={totalValuation} format={rupees} duration={1200} />
+                    {can(Permission.InventoryValue) && (
+                        <>
+                        <p className="mt-5 text-xs font-semibold tracking-[0.16em] text-white/50 uppercase">
+                            Total inventory value
                         </p>
+                        {loading ? (
+                            <Skeleton className="mt-2 h-14 w-72 bg-white/10" />
+                        ) : (
+                            <p className="mt-1 text-5xl font-semibold tracking-tight sm:text-6xl">
+                                <AnimatedNumber value={totalValuation} format={rupees} duration={1200} />
+                            </p>
+                        )}
+                        </>
                     )}
+                    {can(Permission.InventoryView) && (
                     <div className="mt-5 flex flex-wrap gap-2.5">
                         <Pill icon={Package}>{loading ? "—" : skuCount} items in stock</Pill>
-                        <Pill icon={Warehouse}>{loading ? "—" : `${godownShare}%`} in the godown</Pill>
+                        {can(Permission.InventoryValue) && (
+                            <Pill icon={Warehouse}>{loading ? "—" : `${godownShare}%`} in the godown</Pill>
+                        )}
                         <Link
                             to="/inventory/alerts"
                             className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-all hover:gap-2.5 ${alertCount ? "bg-amber-400/15 text-amber-200 ring-1 ring-amber-300/30 hover:bg-amber-400/25" : "bg-emerald-400/10 text-emerald-200 ring-1 ring-emerald-300/20"}`}
@@ -92,10 +101,11 @@ export default function HeroPanel({
                             {alertCount > 0 && <ArrowRight className="size-3.5" />}
                         </Link>
                     </div>
+                    )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5">
-                    {ACTIONS.filter((a) => can(a.needs)).map((a) => (
+                    {ACTIONS.filter((a) => can(a.needs) && !(a.unless && can(a.unless))).map((a) => (
                         <Link
                             key={a.to + a.label}
                             to={a.to}

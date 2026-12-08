@@ -18,11 +18,15 @@ import { useInventoryQuery } from "@/hooks/queries/useInventoryQueries";
 import { useCategoriesQuery } from "@/hooks/queries/useCategoriesQueries";
 import { warehouseQueries } from "@/hooks/queries/taggedEntityInstances";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { ProductType } from "@robago/shared";
+import { Permission, ProductType } from "@robago/shared";
+import { useAuth } from "@/context/AuthProvider";
 import CreateStockDialog from "@/components/domain/inventory/CreateStockDialog";
 import type { CategoryDTO, InventoryDTO } from "@/types";
 
 export default function InventoryListPage() {
+    // What the stock is worth is for super admins only.
+    const { can } = useAuth();
+    const showValue = can(Permission.InventoryValue);
     const navigate = useNavigate();
     const [type, setType] = useState<string>("all");
     const [warehouseFilter, setWarehouseFilter] = useState<string>("all");
@@ -216,18 +220,22 @@ export default function InventoryListPage() {
                 </div>
             ),
         },
-        {
-            id: "valuation",
-            header: "Total Valuation",
-            cell: ({ row }) => {
-                const totalVal = row.original.quantity * row.original.price;
-                return (
-                    <div className="font-semibold text-slate-900">
-                        ₹{totalVal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </div>
-                );
-            },
-        },
+        ...(showValue
+            ? ([
+                  {
+                      id: "valuation",
+                      header: "Total Valuation",
+                      cell: ({ row }) => {
+                          const totalVal = row.original.quantity * row.original.price;
+                          return (
+                              <div className="font-semibold text-slate-900">
+                                  ₹{totalVal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </div>
+                          );
+                      },
+                  },
+              ] as ColumnDef<InventoryDTO>[])
+            : []),
     ];
 
     return (
@@ -242,7 +250,7 @@ export default function InventoryListPage() {
                         Track raw materials and finished products across Godown and Factory Floor
                     </p>
                 </div>
-                <CreateStockDialog defaultWarehouseId={warehouseFilter !== "all" ? warehouseFilter : undefined} />
+                {can(Permission.InventoryManage) && <CreateStockDialog defaultWarehouseId={warehouseFilter !== "all" ? warehouseFilter : undefined} />}
             </div>
 
             {/* Filter Bar: Product Type Tabs + Multi-Filter Dropdowns + Search */}

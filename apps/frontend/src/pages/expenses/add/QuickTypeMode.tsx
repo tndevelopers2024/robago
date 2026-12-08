@@ -33,7 +33,7 @@ type Resolved =
       }
     | { ok: false; reason: string };
 
-export default function QuickTypeMode({ items, usage, date, save }: Props) {
+export default function QuickTypeMode({ items, usage, date, save, canCreate }: Props & { canCreate: boolean }) {
     const [text, setText] = useState("");
     const [picks, setPicks] = useState<Record<string, Pick>>({});
     const [busy, setBusy] = useState(false);
@@ -54,6 +54,7 @@ export default function QuickTypeMode({ items, usage, date, save }: Props) {
                 : { ok: false, reason: "which one?" };
         }
         if (l.match.kind === "new") {
+            if (!canCreate) return { ok: false, reason: "no item with that name" };
             const type = pick?.type ?? "General";
             return { ok: true, name: l.match.name, newItem: { name: l.match.name, type }, ...base };
         }
@@ -240,7 +241,7 @@ export default function QuickTypeMode({ items, usage, date, save }: Props) {
                                         ))}
                                     </div>
                                 )}
-                                {l.match.kind === "new" && (
+                                {canCreate && l.match.kind === "new" && (
                                     <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-8.5 text-xs text-muted-foreground">
                                         <Plus className="size-3.5" /> New item — add it under:
                                         {TYPES.map((t) => (

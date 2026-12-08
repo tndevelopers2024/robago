@@ -5,18 +5,20 @@ import { signAccessToken, signRefreshToken, verifyRefreshToken } from "../utils/
 import { ApiError } from "../utils/ApiError.js";
 import type { LoginInput, UserDTO } from "@robago/shared";
 import jwt from "jsonwebtoken";
+import { permissionsFor } from "./permissions.service.js";
 
-function toUserDTO(user: {
+async function toUserDTO(user: {
     _id: unknown;
     phoneNumber: string;
     name: string;
     role: UserDTO["role"];
-}): UserDTO {
+}): Promise<UserDTO> {
     return {
         id: String(user._id),
         phoneNumber: user.phoneNumber,
         name: user.name,
         role: user.role,
+        permissions: [...(await permissionsFor(user.role))],
     };
 }
 
@@ -44,7 +46,7 @@ export async function login(input: LoginInput): Promise<{
     });
     const refreshToken = signRefreshToken({ sub: String(user._id), tokenVersion: user.tokenVersion });
 
-    return { user: toUserDTO(user), accessToken, refreshToken };
+    return { user: await toUserDTO(user), accessToken, refreshToken };
 }
 
 export async function refresh(refreshToken: string): Promise<{ accessToken: string; refreshToken: string }> {

@@ -297,10 +297,10 @@ export default function PaymentsPage() {
                         </span>
                         <h2 className="mt-4 text-xl font-semibold">No orders logged yet</h2>
                         <p className="mt-1 max-w-md text-sm text-muted-foreground">
-                            When a school confirms an order, open it under School visits and choose “Add order”. Then record the advance and
+                            When a school confirms an order, open it under Client visits → Schools and choose “Add order”. Then record the advance and
                             every payment, and follow them up here.
                         </p>
-                        <Button className="mt-5" onClick={() => navigate("/crm/schools")}>Go to School visits</Button>
+                        <Button className="mt-5" onClick={() => navigate("/crm/schools")}>Go to Schools</Button>
                     </GlassCard>
                 ) : (
                     <SheetGrid

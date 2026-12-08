@@ -39,7 +39,11 @@ const schoolFields = {
     studentCount: z.number().int().min(0).max(1_000_000).nullable(),
     studentNote: text(80),
     correspondent: text(120),
+    /** Primary contact number. */
     phone: text(80),
+    /** Secondary and additional contact numbers. */
+    phone2: text(80).optional(),
+    phone3: text(80).optional(),
     reference: text(120),
     notes: text(1000),
     /** Street address — used to find the school on the map. */
@@ -96,6 +100,8 @@ export interface SchoolDTO {
     correspondent: string;
     metWith: string;
     phone: string;
+    phone2: string;
+    phone3: string;
     reference: string;
     notes: string;
     address: string;

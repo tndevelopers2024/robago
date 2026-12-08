@@ -137,6 +137,7 @@ export const SchoolBoard = {
     CBSE: "cbse",
     ICSE: "icse",
     Matric: "matric",
+    MatricCBSE: "matric_cbse", // runs both streams
     State: "state",
     Other: "other",
 } as const;

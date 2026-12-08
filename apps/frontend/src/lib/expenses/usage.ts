@@ -11,10 +11,11 @@ export interface ItemUsage {
     amounts: number[];
 }
 
-export function useExpenseUsage(): Map<string, ItemUsage> {
+/** `enabled` is false for people who may add expenses but not read them. */
+export function useExpenseUsage(enabled = true): Map<string, ItemUsage> {
     const now = new Date();
-    const cur = useExpenses(monthKey(now));
-    const prev = useExpenses(monthKey(addMonths(now, -1)));
+    const cur = useExpenses(monthKey(now), enabled);
+    const prev = useExpenses(monthKey(addMonths(now, -1)), enabled);
     return useMemo(() => {
         const all = [...(prev.data ?? []), ...(cur.data ?? [])].sort((a, b) =>
             a.date < b.date ? -1 : a.date > b.date ? 1 : 0,

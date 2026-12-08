@@ -8,7 +8,7 @@ import { validateBody } from "../middleware/validate.js";
 import { createInventorySchema, updateInventorySchema, Permission } from "@robago/shared";
 
 const router = Router();
-router.use(requireAuth);
+router.use(requireAuth, requirePermission(Permission.InventoryView));
 
 router.get("/alerts", inventoryController.alerts); // before "/:id" so "alerts" isn't captured as an id
 router.get("/", inventoryController.list);

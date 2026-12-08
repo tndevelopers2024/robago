@@ -13,18 +13,17 @@ import {
     DialogTrigger,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/components/ui/select";
+import { useAuth } from "@/context/AuthProvider";
+import { SearchSelect } from "@/components/shared/SearchSelect";
+import { NewProductPanel } from "./NewProductPanel";
+import { CategoryField } from "./CategoryField";
+import { useCategoriesQuery } from "@/hooks/queries/useCategoriesQueries";
 import InputField from "@/components/InputField";
 import { useProductsQuery } from "@/hooks/queries/useProductsQueries";
 import { useCreateInventoryMutation } from "@/hooks/queries/useInventoryQueries";
 import { warehouseQueries, supplierQueries } from "@/hooks/queries/taggedEntityInstances";
-import { ProductType, type CreateInventoryInput } from "@robago/shared";
+import { Permission, ProductType, TAG_COLOR_OPTIONS, type CreateInventoryInput } from "@robago/shared";
+import type { CategoryDTO, ProductDTO } from "@/types";
 import { Plus, PackagePlus } from "lucide-react";
 
 interface CreateStockDialogProps {
@@ -51,6 +50,13 @@ export function CreateStockDialog({ trigger, defaultWarehouseId }: CreateStockDi
     const { data: suppliers, isLoading: suppliersLoading } = supplierQueries.useList();
 
     const createMutation = useCreateInventoryMutation();
+    const createWarehouse = warehouseQueries.useCreate();
+    const createSupplier = supplierQueries.useCreate();
+    const [newProduct, setNewProduct] = useState("");
+    const canAdd = useAuth().can(Permission.CatalogManage);
+    // Narrows the product list, and is the category of a new product. (A stock entry itself stores only the product.)
+    const [categoryId, setCategoryId] = useState("");
+    const { data: categories } = useCategoriesQuery();
 
     const form = useForm<FormValues>({
         defaultValues: {
@@ -67,6 +73,43 @@ export function CreateStockDialog({ trigger, defaultWarehouseId }: CreateStockDi
     const selectedProductId = form.watch("productId");
     const selectedProduct = products?.find((p) => p._id === selectedProductId);
     const isRaw = selectedProduct?.type === ProductType.RawMaterial;
+
+    const categoryOf = (p: ProductDTO) => (typeof p.categoryId === "string" ? p.categoryId : p.categoryId?._id) ?? "";
+
+    function pickCategory(category: CategoryDTO) {
+        setCategoryId(category._id);
+        const current = products?.find((p) => p._id === form.getValues("productId"));
+        if (current && categoryOf(current) !== category._id) form.setValue("productId", "");
+    }
+
+    function selectProduct(id: string, type: ProductType | undefined) {
+        form.setValue("productId", id);
+        if (type === ProductType.RawMaterial) {
+            if (form.getValues("supplierId") === "none") form.setValue("supplierId", "");
+            if (!form.getValues("alertThreshold")) form.setValue("alertThreshold", 50);
+        } else {
+            form.setValue("supplierId", "none");
+        }
+    }
+
+    function productCreated(product: ProductDTO) {
+        setNewProduct("");
+        setCategoryId(categoryOf(product));
+        selectProduct(product._id, product.type);
+    }
+
+    /** Add a warehouse or supplier by name, then select it. */
+    async function addNamed(field: "warehouseId" | "supplierId", name: string) {
+        const create = field === "warehouseId" ? createWarehouse : createSupplier;
+        const count = (field === "warehouseId" ? warehouses : suppliers)?.length ?? 0;
+        const tagColor = TAG_COLOR_OPTIONS[count % TAG_COLOR_OPTIONS.length]!.value;
+        try {
+            const created = await create.mutateAsync({ name, tagColor, description: "" });
+            form.setValue(field, created._id);
+        } catch {
+            // the mutation shows the error
+        }
+    }
 
     async function handleSubmit(values: FormValues) {
         if (!values.productId) {
@@ -115,6 +158,7 @@ export function CreateStockDialog({ trigger, defaultWarehouseId }: CreateStockDi
             queryClient.invalidateQueries({ queryKey: ["inventory"] });
             queryClient.invalidateQueries({ queryKey: ["transactions"] });
             setOpen(false);
+            setCategoryId("");
             form.reset({
                 productId: "",
                 warehouseId: defaultWarehouseId ?? "",
@@ -138,7 +182,13 @@ export function CreateStockDialog({ trigger, defaultWarehouseId }: CreateStockDi
                     </Button>
                 )}
             </DialogTrigger>
-            <DialogContent className="sm:max-w-lg">
+            <DialogContent
+                className="max-h-[90dvh] overflow-y-auto sm:max-w-lg"
+                // Escape closes an open drop-down first, not the whole form
+                onEscapeKeyDown={(e) => {
+                    if (document.querySelector('[role="combobox"][aria-expanded="true"][aria-controls]:focus')) e.preventDefault();
+                }}
+            >
                 <DialogHeader>
                     <div className="flex items-center gap-2">
                         <div className="flex size-9 items-center justify-center rounded-lg bg-accent text-primary">
@@ -160,50 +210,30 @@ export function CreateStockDialog({ trigger, defaultWarehouseId }: CreateStockDi
                             <label className="text-xs font-semibold text-slate-700">
                                 Product / Model <span className="text-red-500">*</span>
                             </label>
-                            <Select
+                            <SearchSelect
+                                aria-label="Product / Model"
+                                placeholder={productsLoading ? "Loading products…" : "Search or add a product"}
                                 value={form.watch("productId")}
-                                onValueChange={(val) => {
-                                    form.setValue("productId", val);
-                                    const p = products?.find((prod) => prod._id === val);
-                                    if (p?.type === ProductType.RawMaterial) {
-                                        if (form.getValues("supplierId") === "none") {
-                                            form.setValue("supplierId", "");
-                                        }
-                                        if (!form.getValues("alertThreshold")) {
-                                            form.setValue("alertThreshold", 50);
-                                        }
-                                    } else {
-                                        form.setValue("supplierId", "none");
-                                    }
+                                options={(products ?? []).filter((p) => !categoryId || categoryOf(p) === categoryId).map((p) => ({
+                                    value: p._id,
+                                    label: p.name,
+                                    hint: `${p.type === ProductType.RawMaterial ? "Raw Material" : "Finished Product"} • Unit: ${p.unit}`,
+                                }))}
+                                onChange={(id) => {
+                                    setNewProduct("");
+                                    const product = products?.find((p) => p._id === id);
+                                    if (product) setCategoryId(categoryOf(product));
+                                    selectProduct(id, product?.type);
                                 }}
-                            >
-                                <SelectTrigger className="w-full bg-white">
-                                    <SelectValue
-                                        placeholder={
-                                            productsLoading
-                                                ? "Loading catalog products…"
-                                                : "Select catalog product / model"
-                                        }
-                                    />
-                                </SelectTrigger>
-                                <SelectContent className="max-h-72">
-                                    {products?.map((p) => (
-                                        <SelectItem key={p._id} value={p._id} textValue={p.name}>
-                                            <div className="flex flex-col text-left py-0.5">
-                                                <span className="font-semibold text-slate-900">
-                                                    {p.name}
-                                                </span>
-                                                <span className="text-[11px] text-slate-500">
-                                                    {p.type === ProductType.RawMaterial
-                                                        ? "Raw Material"
-                                                        : "Finished Product"}{" "}
-                                                    • Unit: {p.unit}
-                                                </span>
-                                            </div>
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                                onAdd={
+                                    canAdd
+                                        ? (name) => {
+                                              form.setValue("productId", "");
+                                              setNewProduct(name);
+                                          }
+                                        : undefined
+                                }
+                            />
                             {selectedProduct && (
                                 <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
                                     <span>
@@ -225,38 +255,31 @@ export function CreateStockDialog({ trigger, defaultWarehouseId }: CreateStockDi
                             )}
                         </div>
 
+                        <CategoryField canAdd={canAdd} value={categoryId} categories={categories ?? []} onChange={pickCategory} />
+                        {newProduct && (
+                            <NewProductPanel
+                                key={newProduct}
+                                name={newProduct}
+                                category={categories?.find((c) => c._id === categoryId)}
+                                onCreated={productCreated}
+                                onCancel={() => setNewProduct("")}
+                            />
+                        )}
+
                         {/* 2. Warehouse / Godown */}
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-slate-700">
                                 Warehouse / Godown <span className="text-red-500">*</span>
                             </label>
-                            <Select
+                            <SearchSelect
+                                aria-label="Warehouse / Godown"
+                                placeholder={warehousesLoading ? "Loading warehouses…" : "Search or add a warehouse"}
                                 value={form.watch("warehouseId")}
-                                onValueChange={(val) => form.setValue("warehouseId", val)}
-                            >
-                                <SelectTrigger className="w-full bg-white">
-                                    <SelectValue
-                                        placeholder={
-                                            warehousesLoading
-                                                ? "Loading warehouses…"
-                                                : "Select storage warehouse"
-                                        }
-                                    />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {warehouses?.map((w) => (
-                                        <SelectItem key={w._id} value={w._id}>
-                                            <div className="flex items-center gap-2">
-                                                <span
-                                                    className="size-2 rounded-full"
-                                                    style={{ backgroundColor: w.tagColor }}
-                                                />
-                                                <span>{w.name}</span>
-                                            </div>
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                                options={(warehouses ?? []).map((w) => ({ value: w._id, label: w.name, color: w.tagColor }))}
+                                onChange={(id) => form.setValue("warehouseId", id)}
+                                onAdd={canAdd ? (name) => addNamed("warehouseId", name) : undefined}
+                                disabled={createWarehouse.isPending}
+                            />
                         </div>
 
                         {/* 3. Supplier / Vendor */}
@@ -264,38 +287,18 @@ export function CreateStockDialog({ trigger, defaultWarehouseId }: CreateStockDi
                             <label className="text-xs font-semibold text-slate-700">
                                 Supplier / Vendor {isRaw && <span className="text-red-500">*</span>}
                             </label>
-                            <Select
+                            <SearchSelect
+                                aria-label="Supplier / Vendor"
+                                placeholder={suppliersLoading ? "Loading suppliers…" : "Search or add a supplier"}
                                 value={form.watch("supplierId")}
-                                onValueChange={(val) => form.setValue("supplierId", val)}
-                            >
-                                <SelectTrigger className="w-full bg-white">
-                                    <SelectValue
-                                        placeholder={
-                                            suppliersLoading
-                                                ? "Loading suppliers…"
-                                                : "Select supplier or in-house"
-                                        }
-                                    />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {!isRaw && (
-                                        <SelectItem value="none">
-                                            None (In-House / Factory)
-                                        </SelectItem>
-                                    )}
-                                    {suppliers?.map((s) => (
-                                        <SelectItem key={s._id} value={s._id}>
-                                            <div className="flex items-center gap-2">
-                                                <span
-                                                    className="size-2 rounded-full"
-                                                    style={{ backgroundColor: s.tagColor }}
-                                                />
-                                                <span>{s.name}</span>
-                                            </div>
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                                options={[
+                                    ...(isRaw ? [] : [{ value: "none", label: "None (In-House / Factory)" }]),
+                                    ...(suppliers ?? []).map((s) => ({ value: s._id, label: s.name, color: s.tagColor })),
+                                ]}
+                                onChange={(id) => form.setValue("supplierId", id)}
+                                onAdd={canAdd ? (name) => addNamed("supplierId", name) : undefined}
+                                disabled={createSupplier.isPending}
+                            />
                             {isRaw && (
                                 <p className="text-[11px] text-slate-400">
                                     Required for raw materials to trace procurement source.
