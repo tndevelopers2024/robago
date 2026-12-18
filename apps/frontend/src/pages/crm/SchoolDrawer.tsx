@@ -126,6 +126,8 @@ function Body({
     const details: [string, string][] = [
         ["Address", school.address],
         ["Correspondent", school.correspondent],
+        ["Title", school.title],
+        ["Email ID", school.email],
         ["Last met", school.metWith],
         ["Primary number", school.phone],
         ["Secondary number", school.phone2],

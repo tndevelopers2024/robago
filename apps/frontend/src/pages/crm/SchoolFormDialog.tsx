@@ -56,6 +56,8 @@ interface FormState {
     board: SchoolBoard;
     students: string;
     correspondent: string;
+    title: string;
+    email: string;
     phone: string;
     phone2: string;
     phone3: string;
@@ -73,6 +75,8 @@ const fromSchool = (s: SchoolDTO): FormState => ({
     board: s.board,
     students: s.studentCount === null ? "" : String(s.studentCount),
     correspondent: s.correspondent,
+    title: s.title ?? "",
+    email: s.email ?? "",
     phone: s.phone,
     phone2: s.phone2,
     phone3: s.phone3,
@@ -127,6 +131,8 @@ function Form({
                   board: "cbse",
                   students: "",
                   correspondent: "",
+                  title: "",
+                  email: "",
                   phone: "",
                   phone2: "",
                   phone3: "",
@@ -161,6 +167,9 @@ function Form({
         if (!form.name.trim()) next.name = "School name is required";
         if (!form.district.trim()) next.district = "Pick the district";
         if (!existing && visited && !visit.outcome.trim()) next.outcome = "Write what happened in the meeting";
+        if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+            next.email = "Enter a valid email address";
+        }
         const pin = parsePin(form.pin);
         if (form.pin.trim() && !pin) next.pin = "Use two numbers like 11.6643, 78.1460 (somewhere in South India)";
         if (Object.keys(next).length) return setErrors(next);
@@ -175,6 +184,8 @@ function Form({
             studentCount: digits ? Number(digits) : null,
             studentNote: existing && digits === String(existing.studentCount ?? "") ? existing.studentNote : "",
             correspondent: form.correspondent.trim(),
+            title: form.title.trim(),
+            email: form.email.trim(),
             phone: form.phone.trim(),
             phone2: form.phone2.trim(),
             phone3: form.phone3.trim(),
@@ -280,6 +291,21 @@ function Form({
                     </Field>
                     <Field label="Correspondent / contact person">
                         <Input value={form.correspondent} onChange={(e) => set("correspondent", e.target.value)} />
+                    </Field>
+                    <Field label="Title" error={errors.title}>
+                        <Input
+                            value={form.title}
+                            onChange={(e) => set("title", e.target.value)}
+                            placeholder="e.g. Principal, Correspondent"
+                        />
+                    </Field>
+                    <Field label="Email ID" error={errors.email}>
+                        <Input
+                            type="email"
+                            value={form.email}
+                            onChange={(e) => set("email", e.target.value)}
+                            placeholder="e.g. info@school.com"
+                        />
                     </Field>
                     <Field label="Primary contact number">
                         <Input

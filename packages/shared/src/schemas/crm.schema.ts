@@ -13,6 +13,7 @@ const visitStageSchema = z.enum(
 );
 const stateSchema = z.enum(SOUTH_STATES);
 const optionalDate = z.union([isoDateSchema, z.literal("")]);
+const optionalEmail = z.union([z.string().trim().max(160).pipe(z.email("Enter a valid email address")), z.literal("")]);
 const text = (max: number) => z.string().trim().max(max);
 
 // ---- a visit -------------------------------------------------------------------------------------------
@@ -39,6 +40,9 @@ const schoolFields = {
     studentCount: z.number().int().min(0).max(1_000_000).nullable(),
     studentNote: text(80),
     correspondent: text(120),
+    /** Contact person's title / designation (e.g. Principal, Correspondent). */
+    title: text(120).optional(),
+    email: optionalEmail.optional(),
     /** Primary contact number. */
     phone: text(80),
     /** Secondary and additional contact numbers. */
@@ -98,6 +102,8 @@ export interface SchoolDTO {
     /** The outcome of the latest visit (empty for prospects). */
     status: string;
     correspondent: string;
+    title: string;
+    email: string;
     metWith: string;
     phone: string;
     phone2: string;

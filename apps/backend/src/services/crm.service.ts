@@ -24,7 +24,7 @@ const keyOf = (name: string, district: string, place: string) =>
 
 type SchoolDoc = HydratedDocument<{
     name: string; state?: string; district: string; place: string; key: string; board: string; studentCount: number | null;
-    studentNote: string; lat: number | null; lng: number | null; stage: string; status: string; correspondent: string; metWith: string; phone: string;
+    studentNote: string; lat: number | null; lng: number | null; stage: string; status: string; correspondent: string; title?: string; email?: string; metWith: string; phone: string;
     phone2?: string; phone3?: string;
     reference: string; notes: string; address: string; source: string; firstVisitDate: string; lastVisitDate: string;
     nextFollowUp: string; visitCount: number; active: boolean; createdBy: ActorDTO; updatedBy: ActorDTO;
@@ -49,6 +49,8 @@ function toSchoolDTO(s: SchoolDoc): SchoolDTO {
         stage: s.stage as SchoolDTO["stage"],
         status: s.status,
         correspondent: s.correspondent,
+        title: s.title ?? "",
+        email: s.email ?? "",
         metWith: s.metWith,
         phone: s.phone,
         phone2: s.phone2 ?? "",
@@ -169,7 +171,7 @@ export async function createSchool(input: CreateSchoolInput, actor: ActorDTO): P
 }
 
 const EDITABLE = [
-    "name", "state", "district", "place", "board", "studentCount", "studentNote", "lat", "lng", "correspondent", "phone", "phone2", "phone3", "reference",
+    "name", "state", "district", "place", "board", "studentCount", "studentNote", "lat", "lng", "correspondent", "title", "email", "phone", "phone2", "phone3", "reference",
     "notes", "address", "stage", "nextFollowUp", "active",
 ] as const;
 

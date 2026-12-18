@@ -22,6 +22,8 @@ const schoolSchema = new Schema(
         stage: { type: String, enum: Object.values(SchoolStage), default: SchoolStage.Prospect },
         status: { type: String, default: "" }, // outcome of the latest visit
         correspondent: { type: String, default: "" },
+        title: { type: String, default: "" },
+        email: { type: String, default: "" },
         metWith: { type: String, default: "" },
         phone: { type: String, default: "" },
         phone2: { type: String, default: "" },

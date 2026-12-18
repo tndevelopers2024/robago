@@ -121,6 +121,16 @@ describe("school address", () => {
     });
 });
 
+describe("school title and email", () => {
+    it("are optional, allow empty strings, and validate email format", () => {
+        expect(createSchoolSchema.safeParse({ ...school, title: "Principal", email: "principal@school.in" }).success).toBe(true);
+        expect(createSchoolSchema.safeParse({ ...school, title: "", email: "" }).success).toBe(true);
+        expect(createSchoolSchema.safeParse({ ...school, email: "not-an-email" }).success).toBe(false);
+        expect(updateSchoolSchema.safeParse({ title: "Correspondent", email: "info@school.in" }).success).toBe(true);
+        expect(updateSchoolSchema.safeParse({ email: "bad" }).success).toBe(false);
+    });
+});
+
 describe("map positions and distances", () => {
     it("knows where a school is: pin first, then its town, then its district", () => {
         expect(locate({ place: "Harur", district: "Dharmapuri", lat: 11, lng: 78 })?.level).toBe("pin");
