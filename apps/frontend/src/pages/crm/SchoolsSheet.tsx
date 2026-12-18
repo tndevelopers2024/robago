@@ -2,7 +2,7 @@
 import { useMemo } from "react";
 import { Eye, MapPinned, NotebookPen, Route } from "lucide-react";
 import type { SchoolDTO } from "@robago/shared";
-import SheetGrid, { type SheetColumn } from "@/components/sheet/SheetGrid";
+import SheetGrid, { type SheetColumn, type SheetSort } from "@/components/sheet/SheetGrid";
 import { niceDate } from "@/lib/accounts/format";
 import { kmText } from "@/lib/crm/geo";
 import { mapsHint, mapsUrl } from "@/lib/crm/maps";
@@ -19,6 +19,8 @@ interface Props {
     onPlan: (id: string) => void;
     /** Road-km from today's planned stop, by school id — adds a “From stop” column when given. */
     distances?: Map<string, number | null>;
+    sort?: SheetSort | null;
+    onSort?: (colId: string) => void;
 }
 
 const dash = <span className="text-muted-foreground/50">—</span>;
@@ -31,6 +33,8 @@ export default function SchoolsSheet({
     onLogVisit,
     onPlan,
     distances,
+    sort,
+    onSort,
 }: Props) {
     const columns = useMemo<SheetColumn<SchoolDTO>[]>(
         () => [
@@ -40,6 +44,7 @@ export default function SchoolsSheet({
                 header: "School",
                 width: 220,
                 sticky: true,
+                sortable: true,
                 getValue: (r) => r.name,
                 render: (r) => (
                     <span className="flex min-w-0 items-center gap-2">
@@ -56,6 +61,7 @@ export default function SchoolsSheet({
                 label: "Place",
                 header: showDistrict ? "District · place" : "Place",
                 width: showDistrict ? 190 : 120,
+                sortable: true,
                 getValue: (r) => (showDistrict ? `${r.district} · ${r.place}` : r.place),
                 render: (r) => (
                     <span className="truncate" title={`${r.place}, ${r.district}`}>
@@ -74,6 +80,7 @@ export default function SchoolsSheet({
                           subHeader: "≈ km by road",
                           width: 105,
                           align: "right" as const,
+                          sortable: true,
                           getValue: (r: SchoolDTO) => distances.get(r.id) ?? null,
                           getNumber: (r: SchoolDTO) => distances.get(r.id) ?? null,
                           render: (r: SchoolDTO) =>
@@ -92,6 +99,7 @@ export default function SchoolsSheet({
                 label: "Status",
                 header: "Status",
                 width: 170,
+                sortable: true,
                 getValue: (r) => STAGE[r.stage].label,
                 render: (r) => <StageChip stage={r.stage} />,
             },
@@ -100,6 +108,7 @@ export default function SchoolsSheet({
                 label: "Last visit",
                 header: "Last visit",
                 width: 115,
+                sortable: true,
                 getValue: (r) => r.lastVisitDate,
                 render: (r) => (r.lastVisitDate ? niceDate(r.lastVisitDate) : dash),
             },
@@ -109,6 +118,7 @@ export default function SchoolsSheet({
                 header: "Outcome of the last meeting",
                 width: 300,
                 grow: true,
+                sortable: true,
                 getValue: (r) => r.status,
                 render: (r) =>
                     r.status ? (
@@ -126,6 +136,7 @@ export default function SchoolsSheet({
                 label: "Board",
                 header: "Board",
                 width: 120,
+                sortable: true,
                 getValue: (r) => BOARD_LABEL[r.board],
                 render: (r) => <span className="text-muted-foreground">{BOARD_LABEL[r.board]}</span>,
             },
@@ -135,6 +146,7 @@ export default function SchoolsSheet({
                 header: "Students",
                 width: 100,
                 align: "right",
+                sortable: true,
                 getValue: (r) => studentsText(r),
                 getNumber: (r) => r.studentCount,
                 render: (r) => (studentsText(r) ? <span className="tabular-nums">{studentsText(r)}</span> : dash),
@@ -144,6 +156,7 @@ export default function SchoolsSheet({
                 label: "Contact",
                 header: "Contact",
                 width: 190,
+                sortable: true,
                 getValue: (r) => phonesOf(r).join(", "),
                 render: (r) =>
                     phonesOf(r).length ? (
@@ -159,6 +172,7 @@ export default function SchoolsSheet({
                 label: "Follow up",
                 header: "Follow up",
                 width: 120,
+                sortable: true,
                 getValue: (r) => r.nextFollowUp,
                 render: (r) =>
                     r.nextFollowUp ? (
@@ -227,6 +241,8 @@ export default function SchoolsSheet({
             heightClass={heightClass}
             className="glass border-white/75 bg-transparent shadow-none"
             storageKey="robago_sheet_widths_crm_schools"
+            sort={sort}
+            onSort={onSort}
         />
     );
 }

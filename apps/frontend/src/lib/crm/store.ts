@@ -11,6 +11,7 @@ import type {
     SetDistrictImportantInput,
     UpdateOrderInput,
     UpdateSchoolInput,
+    UpdateVisitInput,
 } from "@robago/shared";
 import * as api from "@/api/crm";
 import queryClient from "@/lib/queryClient";
@@ -62,6 +63,16 @@ export const crmActions = {
     },
     async logVisit(id: string, input: LogVisitInput) {
         const r = await api.logVisit(id, input);
+        await refresh();
+        return r;
+    },
+    async updateVisit(visitId: string, input: UpdateVisitInput) {
+        const r = await api.updateVisit(visitId, input);
+        await refresh();
+        return r;
+    },
+    async deleteVisit(visitId: string) {
+        const r = await api.deleteVisit(visitId);
         await refresh();
         return r;
     },

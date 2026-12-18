@@ -12,6 +12,7 @@ import type {
     SetDistrictImportantInput,
     UpdateOrderInput,
     UpdateSchoolInput,
+    UpdateVisitInput,
 } from "@robago/shared";
 
 export async function getSchools(archived = false): Promise<SchoolDTO[]> {
@@ -29,6 +30,12 @@ export async function updateSchool(id: string, input: UpdateSchoolInput): Promis
 }
 export async function logVisit(id: string, input: LogVisitInput): Promise<SchoolDetailDTO> {
     return (await axiosInstance.post<SchoolDetailDTO>(`/crm/schools/${id}/visits`, input)).data;
+}
+export async function updateVisit(visitId: string, input: UpdateVisitInput): Promise<SchoolDetailDTO> {
+    return (await axiosInstance.patch<SchoolDetailDTO>(`/crm/visits/${visitId}`, input)).data;
+}
+export async function deleteVisit(visitId: string): Promise<SchoolDetailDTO> {
+    return (await axiosInstance.delete<SchoolDetailDTO>(`/crm/visits/${visitId}`)).data;
 }
 
 // ---- orders & payments (each change answers with the school's refreshed detail, ledger included) ---------------

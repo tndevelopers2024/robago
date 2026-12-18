@@ -21,12 +21,23 @@ const text = (max: number) => z.string().trim().max(max);
 export const logVisitSchema = z.object({
     date: isoDateSchema,
     metWith: text(160),
-    /** What happened in the meeting — the heart of the record. */
-    outcome: z.string().trim().min(1, "Write what happened in the meeting").max(2000),
+    /** What happened in the meeting (optional). */
+    outcome: text(2000).optional().default(""),
     stage: visitStageSchema,
     nextFollowUp: optionalDate,
 });
 export type LogVisitInput = z.infer<typeof logVisitSchema>;
+
+export const updateVisitSchema = z
+    .object({
+        date: isoDateSchema,
+        metWith: text(160),
+        outcome: text(2000),
+        stage: visitStageSchema,
+        nextFollowUp: optionalDate,
+    })
+    .partial();
+export type UpdateVisitInput = z.infer<typeof updateVisitSchema>;
 
 // ---- a school ------------------------------------------------------------------------------------------
 

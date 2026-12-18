@@ -166,7 +166,6 @@ function Form({
         const next: Record<string, string> = {};
         if (!form.name.trim()) next.name = "School name is required";
         if (!form.district.trim()) next.district = "Pick the district";
-        if (!existing && visited && !visit.outcome.trim()) next.outcome = "Write what happened in the meeting";
         if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
             next.email = "Enter a valid email address";
         }

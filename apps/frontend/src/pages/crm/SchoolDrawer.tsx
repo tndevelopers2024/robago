@@ -1,6 +1,7 @@
 // src/pages/crm/SchoolDrawer.tsx — everything about one school in a big pop-up, one topic per tab: how the last meeting
 // went, the orders and their payments, every visit, and the schools / districts nearby. (Still called "Drawer" so the
 // page that opens it didn't need to change; it is no longer a side panel.)
+import { useState } from "react";
 import { Popover } from "radix-ui";
 import {
     Archive,
@@ -20,10 +21,12 @@ import {
     Plus,
     ReceiptIndianRupee,
     Route,
+    Trash2,
     Users,
 } from "lucide-react";
 import { toast } from "sonner";
-import type { SchoolDTO, SchoolOrderDTO, VisitDTO } from "@robago/shared";
+import { Permission, type SchoolDTO, type SchoolOrderDTO, type VisitDTO } from "@robago/shared";
+import ConfirmDeleteDialog from "@/components/shared/ConfirmDeleteDialog";
 import { DetailDialog, DetailTabs, type DetailTab } from "@/components/shared/DetailDialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -39,6 +42,7 @@ import { ActorChip } from "@/pages/accounts/accountsUi";
 import { StageChip } from "./crmUi";
 import OrderPayments from "./OrderPayments";
 import { NearbyDistricts } from "./RoutePlanner";
+import { EditVisitDialog } from "./VisitDialog";
 
 interface Props {
     schoolId: string | null;
@@ -105,6 +109,7 @@ function Body({
     onAdd: Props["onAdd"];
 }) {
     const { data: all = [] } = useSchools();
+    const [editingVisit, setEditingVisit] = useState<VisitDTO | null>(null);
     const nearby = nearbyProspects(all, school, 15);
     const counts = districtCounts(all);
     const prospect = isProspect(school);
@@ -227,7 +232,11 @@ function Body({
                         ) : (
                             <section className="rounded-2xl border bg-card p-4 shadow-xs">
                                 <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Latest outcome</p>
-                                <p className="mt-1.5 text-sm leading-relaxed whitespace-pre-wrap">{school.status}</p>
+                                {school.status ? (
+                                    <p className="mt-1.5 text-sm leading-relaxed whitespace-pre-wrap">{school.status}</p>
+                                ) : (
+                                    <p className="mt-1.5 text-sm text-muted-foreground">No meeting notes recorded.</p>
+                                )}
                                 {school.nextFollowUp && (
                                     <p className={cn("mt-3 flex items-center gap-1.5 text-sm font-medium", followUpDue(school) ? "text-destructive" : "text-muted-foreground")}>
                                         <CalendarClock className="size-4" />
@@ -283,12 +292,49 @@ function Body({
                                   <li key={v.id} className="relative">
                                       <span className={cn("absolute top-1.5 -left-[25px] size-2.5 rounded-full ring-4 ring-muted/20", STAGE[v.stage].dot)} />
                                       <div className="rounded-xl border bg-card p-3.5 shadow-xs">
-                                          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                                              <b className="text-sm text-foreground">{niceDate(v.date)}</b>
-                                              <StageChip stage={v.stage} />
-                                              {v.metWith && <span>met {v.metWith}</span>}
-                                          </p>
-                                          <p className="mt-1.5 text-sm leading-relaxed whitespace-pre-wrap">{v.outcome}</p>
+                                          <div className="flex items-start justify-between gap-2">
+                                              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                                                  <b className="text-sm text-foreground">{niceDate(v.date)}</b>
+                                                  <StageChip stage={v.stage} />
+                                                  {v.metWith && <span>met {v.metWith}</span>}
+                                              </p>
+                                              <div className="flex shrink-0 items-center gap-1">
+                                                  <Button
+                                                      type="button"
+                                                      variant="ghost"
+                                                      size="sm"
+                                                      className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                                                      onClick={() => setEditingVisit(v)}
+                                                  >
+                                                      <Pencil className="size-3.5" /> Edit
+                                                  </Button>
+                                                  <ConfirmDeleteDialog
+                                                      permission={Permission.CrmManage}
+                                                      title="Delete this visit log?"
+                                                      description="This removes the visit from the timeline and updates the school's latest status from any remaining visits."
+                                                      onConfirm={async () => {
+                                                          try {
+                                                              await crmActions.deleteVisit(v.id);
+                                                              toast.success("Visit deleted");
+                                                          } catch (err) {
+                                                              toast.error(getErrorMessage(err, "Couldn't delete visit."));
+                                                              throw err;
+                                                          }
+                                                      }}
+                                                      trigger={
+                                                          <Button
+                                                              type="button"
+                                                              variant="ghost"
+                                                              size="sm"
+                                                              className="h-7 gap-1 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                                          >
+                                                              <Trash2 className="size-3.5" /> Delete
+                                                          </Button>
+                                                      }
+                                                  />
+                                              </div>
+                                          </div>
+                                          {v.outcome && <p className="mt-1.5 text-sm leading-relaxed whitespace-pre-wrap">{v.outcome}</p>}
                                           <p className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                                               logged by <ActorChip actor={v.by} at={v.createdAt} /> · {ago(v.createdAt)}
                                               {v.nextFollowUp && <span>· follow up {niceDate(v.nextFollowUp)}</span>}
@@ -343,7 +389,12 @@ function Body({
         },
     ];
 
-    return <DetailTabs header={header} tabs={tabs} initialTab={initialTab} />;
+    return (
+        <>
+            <DetailTabs header={header} tabs={tabs} initialTab={initialTab} />
+            <EditVisitDialog schoolName={school.name} visit={editingVisit} onClose={() => setEditingVisit(null)} />
+        </>
+    );
 }
 
 function MenuLink({ children, icon: Icon, onClick, href, title }: { children: React.ReactNode; icon: typeof Route; onClick?: () => void; href?: string; title?: string }) {

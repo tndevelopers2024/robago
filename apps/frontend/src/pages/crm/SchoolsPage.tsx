@@ -2,6 +2,7 @@
 // went, and who we have NOT approached yet. Every visit is logged from here, and the outcome is the first thing recorded.
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+    ArrowUpDown,
     BadgeCheck,
     Building2,
     CalendarClock,
@@ -24,7 +25,7 @@ import {
 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { DEFAULT_STATE, SOUTH_STATES, stateOfDistrict, SchoolStage, type SchoolBoard, type SouthState } from "@robago/shared";
+import { DEFAULT_STATE, SOUTH_STATES, stateOfDistrict, SchoolStage, type SchoolBoard, type SchoolDTO, type SouthState } from "@robago/shared";
 import Aurora from "@/components/dashboard/Aurora";
 import GlassCard from "@/components/dashboard/GlassCard";
 import { Button } from "@/components/ui/button";
@@ -34,12 +35,12 @@ import { kmBetween, placeAll } from "@/lib/crm/geo";
 import { districtInfos, summarizeState, type StateSummary } from "@/lib/crm/districts";
 import { getErrorMessage } from "@/lib/errors";
 import { crmActions, useDistrictPlan, useSchools } from "@/lib/crm/store";
-import { BOARDS, districtCounts, followUpDue, isProspect, matchesBoard, nearbyProspects, phonesOf, STAGES, VISIT_STAGES } from "@/lib/crm/meta";
+import { BOARD_LABEL, BOARDS, districtCounts, followUpDue, isProspect, matchesBoard, nearbyProspects, phonesOf, STAGE, STAGES, VISIT_STAGES } from "@/lib/crm/meta";
 import { cn } from "@/lib/utils";
 import DistrictPlanner from "./DistrictPlanner";
 import SchoolCard from "./SchoolCard";
 import SchoolDrawer from "./SchoolDrawer";
-import FilterSelect from "./FilterSelect";
+import FilterSelect, { type FilterOption } from "./FilterSelect";
 import RoutePlanner, { NearbyDistricts } from "./RoutePlanner";
 import SchoolFormDialog from "./SchoolFormDialog";
 import SchoolsSheet from "./SchoolsSheet";
@@ -86,6 +87,80 @@ const STATS_KEY = "robago_crm_stats";
 const today = () => new Date().toISOString().slice(0, 10);
 const BOARD_RANK: Record<string, number> = { cbse: 0, matric_cbse: 0, icse: 0, matric: 1, state: 2, other: 3 };
 
+type SchoolSortKey = "name" | "place" | "fromStop" | "stage" | "last" | "outcome" | "board" | "students" | "phone" | "followUp";
+interface SchoolSort {
+    colId: SchoolSortKey;
+    dir: "asc" | "desc";
+}
+
+const DESC_FIRST_SORTS = new Set<SchoolSortKey>(["last", "students"]);
+
+const SORT_OPTIONS: FilterOption[] = [
+    { value: "name:asc", label: "School A–Z" },
+    { value: "name:desc", label: "School Z–A" },
+    { value: "place:asc", label: "District / place A–Z" },
+    { value: "last:desc", label: "Last visit (newest)" },
+    { value: "last:asc", label: "Last visit (oldest)" },
+    { value: "followUp:asc", label: "Follow-up (soonest)" },
+    { value: "students:desc", label: "Students (high–low)" },
+    { value: "students:asc", label: "Students (low–high)" },
+    { value: "stage:asc", label: "Status A–Z" },
+    { value: "board:asc", label: "Board A–Z" },
+];
+
+const SORT_COL_LABEL: Record<SchoolSortKey, string> = {
+    name: "School",
+    place: "District / place",
+    fromStop: "Distance",
+    stage: "Status",
+    last: "Last visit",
+    outcome: "Outcome",
+    board: "Board",
+    students: "Students",
+    phone: "Contact",
+    followUp: "Follow-up",
+};
+
+function cmpText(va: string, vb: string, dir: "asc" | "desc"): number {
+    if (!va && !vb) return 0;
+    if (!va) return 1;
+    if (!vb) return -1;
+    const c = va.localeCompare(vb, undefined, { sensitivity: "base" });
+    return dir === "asc" ? c : -c;
+}
+
+function cmpNum(na: number | null | undefined, nb: number | null | undefined, dir: "asc" | "desc"): number {
+    if (na === null || na === undefined) return nb === null || nb === undefined ? 0 : 1;
+    if (nb === null || nb === undefined) return -1;
+    return dir === "asc" ? na - nb : nb - na;
+}
+
+function compareSchoolsBy(
+    a: SchoolDTO,
+    b: SchoolDTO,
+    sort: SchoolSort,
+    showDistrict: boolean,
+    distances: Map<string, number | null>,
+): number {
+    const { colId, dir } = sort;
+    let c = 0;
+    if (colId === "name") c = cmpText(a.name, b.name, dir);
+    else if (colId === "place") {
+        c = showDistrict
+            ? cmpText(a.district, b.district, dir) || cmpText(a.place, b.place, dir)
+            : cmpText(a.place, b.place, dir);
+    } else if (colId === "fromStop") c = cmpNum(distances.get(a.id) ?? null, distances.get(b.id) ?? null, dir);
+    else if (colId === "stage") c = cmpText(STAGE[a.stage].label, STAGE[b.stage].label, dir);
+    else if (colId === "last") c = cmpText(a.lastVisitDate, b.lastVisitDate, dir);
+    else if (colId === "outcome") c = cmpText(a.status, b.status, dir);
+    else if (colId === "board")
+        c = cmpText(a.board === "other" ? "" : BOARD_LABEL[a.board], b.board === "other" ? "" : BOARD_LABEL[b.board], dir);
+    else if (colId === "students") c = cmpNum(a.studentCount, b.studentCount, dir);
+    else if (colId === "phone") c = cmpText(phonesOf(a).join(", "), phonesOf(b).join(", "), dir);
+    else if (colId === "followUp") c = cmpText(a.nextFollowUp, b.nextFollowUp, dir);
+    return c || a.name.localeCompare(b.name);
+}
+
 export default function SchoolsPage() {
     const q = useSchools();
     const planQ = useDistrictPlan();
@@ -120,6 +195,7 @@ export default function SchoolsPage() {
     const [stage, setStage] = useState<SchoolStage | "">("");
     const [dueOnly, setDueOnly] = useState(false);
     const [query, setQuery] = useState("");
+    const [sort, setSort] = useState<SchoolSort | null>(null);
     const [view, setView] = useState<"list" | "map">(() => {
         try {
             return localStorage.getItem(VIEW_KEY) === "map" ? "map" : "list";
@@ -273,6 +349,7 @@ export default function SchoolsPage() {
                             .includes(needle)),
             )
             .sort((a, b) => {
+                if (sort) return compareSchoolsBy(a, b, sort, !district || Boolean(plan), distances);
                 if (plan)
                     return (
                         (distances.get(a.id) ?? 9999) - (distances.get(b.id) ?? 9999) || a.name.localeCompare(b.name)
@@ -291,7 +368,7 @@ export default function SchoolsPage() {
                     );
                 return a.district.localeCompare(b.district) || a.name.localeCompare(b.name);
             });
-    }, [inArea, tab, board, stage, dueOnly, query, plan, radius, distances]);
+    }, [inArea, tab, board, stage, dueOnly, query, plan, radius, distances, sort, district]);
 
     const pickDistrict = (d: string) => {
         setDistrict(d);
@@ -309,6 +386,7 @@ export default function SchoolsPage() {
         setStage("");
         setDueOnly(false);
         setQuery("");
+        setSort(null);
     };
     const toggleImportant = async (name: string, important: boolean) => {
         try {
@@ -358,14 +436,34 @@ export default function SchoolsPage() {
         setParams({}, { replace: true });
     }, [wantedSchool, wantedTab, allSchools, setParams]);
 
-    const filtersOn = Boolean(query || board || stage || dueOnly || place);
+    const filtersOn = Boolean(query || board || stage || dueOnly || place || sort);
     const clearFilters = () => {
         setQuery("");
         setBoard("");
         setStage("");
         setDueOnly(false);
         setPlace("");
+        setSort(null);
     };
+    const toggleSort = useCallback((rawColId: string) => {
+        const colId = rawColId as SchoolSortKey;
+        const first: "asc" | "desc" = DESC_FIRST_SORTS.has(colId) ? "desc" : "asc";
+        const second: "asc" | "desc" = first === "asc" ? "desc" : "asc";
+        setSort((prev) => {
+            if (!prev || prev.colId !== colId) return { colId, dir: first };
+            if (prev.dir === first) return { colId, dir: second };
+            return null;
+        });
+    }, []);
+    const sortValue = sort ? `${sort.colId}:${sort.dir}` : "";
+    const sortOptions = useMemo(() => {
+        const base = plan
+            ? [{ value: "fromStop:asc", label: "Nearest to stop" }, ...SORT_OPTIONS]
+            : SORT_OPTIONS;
+        if (!sort || base.some((o) => o.value === sortValue)) return base;
+        const dirLabel = sort.dir === "asc" ? "A–Z / low–high" : "Z–A / high–low";
+        return [{ value: sortValue, label: `${SORT_COL_LABEL[sort.colId]} (${dirLabel})` }, ...base];
+    }, [plan, sort, sortValue]);
 
     if (q.isPending) {
         return (
@@ -774,6 +872,18 @@ export default function SchoolsPage() {
                                         </span>
                                     )}
                                 </button>
+                                <FilterSelect
+                                    ariaLabel="Sort"
+                                    icon={ArrowUpDown}
+                                    value={sortValue}
+                                    onChange={(v) => {
+                                        if (!v) return setSort(null);
+                                        const [colId, dir] = v.split(":") as [SchoolSortKey, "asc" | "desc"];
+                                        setSort({ colId, dir });
+                                    }}
+                                    anyLabel="Default order"
+                                    options={sortOptions}
+                                />
                                 {filtersOn && (
                                     <button
                                         onClick={clearFilters}
@@ -860,6 +970,8 @@ export default function SchoolsPage() {
                                 onLogVisit={onLogVisit}
                                 onPlan={planStop}
                                 distances={plan ? distances : undefined}
+                                sort={sort}
+                                onSort={toggleSort}
                             />
                         ) : visible.length === 0 ? (
                             <p className="glass rounded-3xl px-6 py-14 text-center text-sm text-muted-foreground">

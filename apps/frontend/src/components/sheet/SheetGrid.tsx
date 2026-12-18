@@ -14,7 +14,7 @@ import {
     type MouseEvent,
     type ReactNode,
 } from "react";
-import { Check, Copy } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, Copy } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface SheetColumn<R> {
@@ -41,6 +41,13 @@ export interface SheetColumn<R> {
     instantKeys?: boolean;
     cellClassName?: (row: R) => string | undefined;
     footer?: (rows: R[]) => ReactNode;
+    /** Show a header sort toggle button (delegated to `onSort` on SheetGrid). */
+    sortable?: boolean;
+}
+
+export interface SheetSort {
+    colId: string;
+    dir: "asc" | "desc";
 }
 
 export interface CellEdit<R> {
@@ -71,6 +78,9 @@ interface SheetGridProps<R> {
     onCellClick?: (row: R, colId: string) => void;
     /** Remember dragged column widths under this key (per browser). Without it widths reset on reload. */
     storageKey?: string;
+    /** Active sort indicator & header click handler for sortable columns. */
+    sort?: SheetSort | null;
+    onSort?: (colId: string) => void;
 }
 
 /** A range as the user drew it: where it started (the active cell) and where it ends. */
@@ -195,6 +205,8 @@ export default function SheetGrid<R>({
     heightClass = "max-h-[min(74dvh,60rem)]",
     onCellClick,
     storageKey,
+    sort,
+    onSort,
 }: SheetGridProps<R>) {
     const { columns, dragResize } = useSizedColumns(baseColumns, storageKey);
     const [ranges, setRanges] = useState<RawRange[]>([]);
@@ -699,11 +711,58 @@ export default function SheetGrid<R>({
                                               : "text-left",
                                     )}
                                 >
-                                    <div className="truncate leading-tight">{col.header}</div>
-                                    {col.subHeader && (
-                                        <div className="truncate text-[10px] font-medium opacity-70">
-                                            {col.subHeader}
+                                    {col.sortable && onSort ? (
+                                        <div
+                                            className={cn(
+                                                "flex items-center gap-1",
+                                                col.align === "right" && "justify-end",
+                                                col.align === "center" && "justify-center",
+                                            )}
+                                        >
+                                            <div className="min-w-0">
+                                                <div className="truncate leading-tight">{col.header}</div>
+                                                {col.subHeader && (
+                                                    <div className="truncate text-[10px] font-medium opacity-70">
+                                                        {col.subHeader}
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onMouseDown={(e) => e.stopPropagation()}
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    onSort(col.id);
+                                                }}
+                                                title={`Sort by ${col.label ?? (typeof col.header === "string" ? col.header : col.id)}`}
+                                                aria-label={`Sort by ${col.label ?? (typeof col.header === "string" ? col.header : col.id)}`}
+                                                className={cn(
+                                                    "grid size-5 shrink-0 place-items-center rounded transition-colors",
+                                                    sort?.colId === col.id
+                                                        ? "bg-primary/15 text-primary"
+                                                        : "text-muted-foreground/50 hover:bg-foreground/10 hover:text-foreground",
+                                                )}
+                                            >
+                                                {sort?.colId === col.id ? (
+                                                    sort.dir === "asc" ? (
+                                                        <ArrowUp className="size-3.5" />
+                                                    ) : (
+                                                        <ArrowDown className="size-3.5" />
+                                                    )
+                                                ) : (
+                                                    <ArrowUpDown className="size-3" />
+                                                )}
+                                            </button>
                                         </div>
+                                    ) : (
+                                        <>
+                                            <div className="truncate leading-tight">{col.header}</div>
+                                            {col.subHeader && (
+                                                <div className="truncate text-[10px] font-medium opacity-70">
+                                                    {col.subHeader}
+                                                </div>
+                                            )}
+                                        </>
                                     )}
                                     <div
                                         role="separator"

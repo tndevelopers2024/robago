@@ -12,6 +12,7 @@ import type {
     SetDistrictImportantInput,
     UpdateOrderInput,
     UpdateSchoolInput,
+    UpdateVisitInput,
 } from "@robago/shared";
 import * as orders from "../services/crmOrders.service.js";
 
@@ -33,6 +34,12 @@ export const update = asyncHandler(async (req: Request, res: Response) => {
 });
 export const addVisit = asyncHandler(async (req: Request, res: Response) => {
     res.status(201).json(await crm.logVisit(id(req), req.body as LogVisitInput, await actor(req)));
+});
+export const editVisit = asyncHandler(async (req: Request, res: Response) => {
+    res.status(200).json(await crm.updateVisit(id(req), req.body as UpdateVisitInput, await actor(req)));
+});
+export const removeVisit = asyncHandler(async (req: Request, res: Response) => {
+    res.status(200).json(await crm.deleteVisit(id(req), await actor(req)));
 });
 
 // ---- orders & payments (every change answers with the school's refreshed detail, ledger included) ----------------

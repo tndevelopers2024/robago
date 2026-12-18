@@ -16,6 +16,7 @@ import {
     SCHOOL_VISITS_SAMPLE,
     UserRole,
     updateSchoolSchema,
+    updateVisitSchema,
 } from "@robago/shared";
 
 beforeAll(() => {
@@ -51,6 +52,8 @@ describe("CRM API guards", () => {
         ["get", `/api/v1/crm/schools/${ID}`],
         ["patch", `/api/v1/crm/schools/${ID}`],
         ["post", `/api/v1/crm/schools/${ID}/visits`],
+        ["patch", `/api/v1/crm/visits/${ID}`],
+        ["delete", `/api/v1/crm/visits/${ID}`],
     ];
     for (const [method, path] of routes) {
         it(`${method.toUpperCase()} ${path}: 401 without a token, 403 for a manager`, async () => {
@@ -78,13 +81,18 @@ describe("CRM validation", () => {
         const visit = { date: "2026-11-04", metWith: "Principal", outcome: "Showed sample", stage: "sampled", nextFollowUp: "" };
         expect(createSchoolSchema.safeParse({ ...school, visit }).success).toBe(true);
     });
-    it("a visit must say what happened and cannot leave a school as a prospect", () => {
+    it("allows optional outcome on a visit and cannot leave a school as a prospect", () => {
         const ok = { date: "2026-11-04", metWith: "", outcome: "Met the MD", stage: "visited", nextFollowUp: "" };
         expect(logVisitSchema.safeParse(ok).success).toBe(true);
-        expect(logVisitSchema.safeParse({ ...ok, outcome: "  " }).success).toBe(false);
+        expect(logVisitSchema.safeParse({ ...ok, outcome: "  " }).success).toBe(true);
+        expect(logVisitSchema.safeParse({ date: "2026-11-04", metWith: "", stage: "visited", nextFollowUp: "" }).success).toBe(true);
         expect(logVisitSchema.safeParse({ ...ok, stage: "prospect" }).success).toBe(false);
         expect(logVisitSchema.safeParse({ ...ok, date: "4/11/26" }).success).toBe(false);
         expect(logVisitSchema.safeParse({ ...ok, nextFollowUp: "2026-12-01" }).success).toBe(true);
+        expect(updateVisitSchema.safeParse({}).success).toBe(true);
+        expect(updateVisitSchema.safeParse({ outcome: "Updated note", stage: "sampled" }).success).toBe(true);
+        expect(updateVisitSchema.safeParse({ outcome: "  " }).success).toBe(true);
+        expect(updateVisitSchema.safeParse({ stage: "prospect" }).success).toBe(false);
     });
     it("an edit may change one field without the rest", () => {
         expect(updateSchoolSchema.safeParse({}).success).toBe(true);

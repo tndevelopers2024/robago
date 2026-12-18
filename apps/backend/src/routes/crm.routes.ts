@@ -15,6 +15,7 @@ import {
     setDistrictImportantSchema,
     updateOrderSchema,
     updateSchoolSchema,
+    updateVisitSchema,
 } from "@robago/shared";
 
 const router = Router();
@@ -25,6 +26,8 @@ router.post("/schools", validateBody(createSchoolSchema), c.create);
 router.get("/schools/:id", c.detail);
 router.patch("/schools/:id", validateBody(updateSchoolSchema), c.update);
 router.post("/schools/:id/visits", validateBody(logVisitSchema), c.addVisit);
+router.patch("/visits/:id", validateBody(updateVisitSchema), c.editVisit);
+router.delete("/visits/:id", c.removeVisit);
 
 // Orders a school confirmed, and the payments / follow-ups logged against them.
 router.get("/payments", c.paymentsOverview);

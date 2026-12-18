@@ -79,7 +79,7 @@ export default function VisitFields({
                 </Field>
             </div>
 
-            <Field label="What happened in the meeting?" error={errors.outcome}>
+            <Field label="What happened in the meeting? (optional)" error={errors.outcome}>
                 <Textarea
                     value={value.outcome}
                     onChange={(e) => set("outcome", e.target.value)}

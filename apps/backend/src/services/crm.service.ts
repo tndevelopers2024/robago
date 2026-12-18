@@ -11,6 +11,7 @@ import {
     type SchoolDTO,
     type SchoolDetailDTO,
     type UpdateSchoolInput,
+    type UpdateVisitInput,
     type VisitDTO,
 } from "@robago/shared";
 import { School, SchoolVisit } from "../models/School.model.js";
@@ -30,8 +31,8 @@ type SchoolDoc = HydratedDocument<{
     nextFollowUp: string; visitCount: number; active: boolean; createdBy: ActorDTO; updatedBy: ActorDTO;
 }> & { createdAt: Date; updatedAt: Date };
 
-function assertId(id: string) {
-    if (!isValidObjectId(id)) throw ApiError.notFound("School not found");
+function assertId(id: string, entity = "School") {
+    if (!isValidObjectId(id)) throw ApiError.notFound(`${entity} not found`);
 }
 
 function toSchoolDTO(s: SchoolDoc): SchoolDTO {
@@ -94,14 +95,31 @@ const toVisitDTO = (v: VisitLike): VisitDTO => ({
 async function syncFromVisits(schoolId: Types.ObjectId, actor: ActorDTO) {
     const visits = await SchoolVisit.find({ schoolId }).sort({ date: -1, createdAt: -1 }).lean();
     const latest = visits[0];
-    if (!latest) return;
+    if (!latest) {
+        await School.updateOne(
+            { _id: schoolId },
+            {
+                $set: {
+                    stage: SchoolStage.Prospect,
+                    status: "",
+                    metWith: "",
+                    lastVisitDate: "",
+                    firstVisitDate: "",
+                    nextFollowUp: "",
+                    visitCount: 0,
+                    updatedBy: actor,
+                },
+            },
+        );
+        return;
+    }
     const oldest = visits[visits.length - 1]!;
     await School.updateOne(
         { _id: schoolId },
         {
             $set: {
                 stage: latest.stage,
-                status: latest.outcome,
+                status: latest.outcome || "",
                 metWith: latest.metWith || "",
                 lastVisitDate: latest.date,
                 firstVisitDate: oldest.date,
@@ -215,4 +233,26 @@ export async function logVisit(id: string, input: LogVisitInput, actor: ActorDTO
     await SchoolVisit.create({ ...input, schoolId: doc._id, by: actor });
     await syncFromVisits(doc._id, actor);
     return getSchoolDetail(id);
+}
+
+export async function updateVisit(visitId: string, input: UpdateVisitInput, actor: ActorDTO): Promise<SchoolDetailDTO> {
+    assertId(visitId, "Visit");
+    const visit = await SchoolVisit.findById(visitId);
+    if (!visit) throw ApiError.notFound("Visit not found");
+    if (input.date !== undefined) visit.date = input.date;
+    if (input.metWith !== undefined) visit.metWith = input.metWith;
+    if (input.outcome !== undefined) visit.outcome = input.outcome;
+    if (input.stage !== undefined) visit.stage = input.stage;
+    if (input.nextFollowUp !== undefined) visit.nextFollowUp = input.nextFollowUp;
+    await visit.save();
+    await syncFromVisits(visit.schoolId, actor);
+    return getSchoolDetail(String(visit.schoolId));
+}
+
+export async function deleteVisit(visitId: string, actor: ActorDTO): Promise<SchoolDetailDTO> {
+    assertId(visitId, "Visit");
+    const visit = await SchoolVisit.findByIdAndDelete(visitId);
+    if (!visit) throw ApiError.notFound("Visit not found");
+    await syncFromVisits(visit.schoolId, actor);
+    return getSchoolDetail(String(visit.schoolId));
 }

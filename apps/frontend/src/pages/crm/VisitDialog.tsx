@@ -1,6 +1,7 @@
 // src/pages/crm/VisitDialog.tsx — log a visit to a school: the first thing to do after every meeting.
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import type { VisitDTO } from "@robago/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { getErrorMessage, getFieldErrors } from "@/lib/errors";
@@ -16,6 +17,77 @@ export default function VisitDialog({ schoolId, onClose }: { schoolId: string | 
     );
 }
 
+export function EditVisitDialog({
+    schoolName,
+    visit,
+    onClose,
+}: {
+    schoolName: string;
+    visit: VisitDTO | null;
+    onClose: () => void;
+}) {
+    return (
+        <Dialog open={Boolean(visit)} onOpenChange={(o) => !o && onClose()}>
+            {visit && <EditBody key={visit.id} schoolName={schoolName} visit={visit} onClose={onClose} />}
+        </Dialog>
+    );
+}
+
+function EditBody({ schoolName, visit, onClose }: { schoolName: string; visit: VisitDTO; onClose: () => void }) {
+    const [form, setForm] = useState<VisitForm>(() => ({
+        date: visit.date,
+        metWith: visit.metWith,
+        outcome: visit.outcome,
+        stage: visit.stage,
+        nextFollowUp: visit.nextFollowUp,
+    }));
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const [message, setMessage] = useState<string | null>(null);
+    const [saving, setSaving] = useState(false);
+
+    const submit = async (e: FormEvent) => {
+        e.preventDefault();
+        setSaving(true);
+        setErrors({});
+        setMessage(null);
+        try {
+            await crmActions.updateVisit(visit.id, toVisitInput(form));
+            toast.success("Visit updated");
+            onClose();
+        } catch (err) {
+            setErrors(getFieldErrors(err) ?? {});
+            setMessage(getErrorMessage(err, "Couldn't update the visit. Please try again."));
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
+            <DialogHeader>
+                <DialogTitle>Edit visit · {schoolName}</DialogTitle>
+                <DialogDescription>Update the details of this meeting log.</DialogDescription>
+            </DialogHeader>
+            <form onSubmit={submit} className="space-y-5">
+                <VisitFields value={form} onChange={setForm} errors={errors} />
+                {message && (
+                    <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">
+                        {message}
+                    </p>
+                )}
+                <div className="flex justify-end gap-2">
+                    <Button type="button" variant="outline" onClick={onClose}>
+                        Cancel
+                    </Button>
+                    <Button type="submit" disabled={saving}>
+                        {saving ? "Saving…" : "Save changes"}
+                    </Button>
+                </div>
+            </form>
+        </DialogContent>
+    );
+}
+
 function Body({ schoolId, onClose }: { schoolId: string; onClose: () => void }) {
     const { data: schools = [] } = useSchools();
     const school = schools.find((s) => s.id === schoolId);
@@ -27,7 +99,6 @@ function Body({ schoolId, onClose }: { schoolId: string; onClose: () => void }) 
 
     const submit = async (e: FormEvent) => {
         e.preventDefault();
-        if (!form.outcome.trim()) return setErrors({ outcome: "Write what happened in the meeting" });
         setSaving(true);
         setErrors({});
         setMessage(null);

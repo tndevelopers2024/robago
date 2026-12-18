@@ -51,7 +51,7 @@ const visitSchema = new Schema(
         schoolId: { type: Schema.Types.ObjectId, ref: "School", required: true },
         date: { type: String, required: true }, // YYYY-MM-DD
         metWith: { type: String, default: "" },
-        outcome: { type: String, required: true },
+        outcome: { type: String, default: "" },
         stage: { type: String, enum: Object.values(SchoolStage), required: true },
         nextFollowUp: { type: String, default: "" },
         by: { type: actorSchema, required: true },
