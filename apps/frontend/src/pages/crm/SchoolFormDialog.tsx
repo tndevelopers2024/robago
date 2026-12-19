@@ -1,12 +1,11 @@
 // src/pages/crm/SchoolFormDialog.tsx — add a school (optionally together with the visit you just made), or edit its details.
 import { useState, type FormEvent } from "react";
-import { LocateFixed } from "lucide-react";
+import { LocateFixed, User, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { DEFAULT_STATE, districtsOf, SOUTH_STATES, type SchoolBoard, type SchoolDTO, type SouthState } from "@robago/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { getErrorMessage, getFieldErrors } from "@/lib/errors";
 import { crmActions, useSchoolDetail } from "@/lib/crm/store";
 import { BOARDS } from "@/lib/crm/meta";
@@ -59,10 +58,11 @@ interface FormState {
     title: string;
     email: string;
     phone: string;
+    contact2Name: string;
+    contact2Title: string;
+    contact2Email: string;
     phone2: string;
-    phone3: string;
     reference: string;
-    notes: string;
     address: string;
     /** "lat, lng" — optional exact map position. */
     pin: string;
@@ -78,10 +78,11 @@ const fromSchool = (s: SchoolDTO): FormState => ({
     title: s.title ?? "",
     email: s.email ?? "",
     phone: s.phone,
+    contact2Name: s.contact2Name ?? "",
+    contact2Title: s.contact2Title ?? "",
+    contact2Email: s.contact2Email ?? "",
     phone2: s.phone2,
-    phone3: s.phone3,
     reference: s.reference,
-    notes: s.notes,
     address: s.address,
     pin: s.lat !== null && s.lng !== null ? `${s.lat}, ${s.lng}` : "",
 });
@@ -134,10 +135,11 @@ function Form({
                   title: "",
                   email: "",
                   phone: "",
+                  contact2Name: "",
+                  contact2Title: "",
+                  contact2Email: "",
                   phone2: "",
-                  phone3: "",
                   reference: "",
-                  notes: "",
                   address: "",
                   pin: "",
               },
@@ -169,6 +171,9 @@ function Form({
         if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
             next.email = "Enter a valid email address";
         }
+        if (form.contact2Email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.contact2Email.trim())) {
+            next.contact2Email = "Enter a valid email address";
+        }
         const pin = parsePin(form.pin);
         if (form.pin.trim() && !pin) next.pin = "Use two numbers like 11.6643, 78.1460 (somewhere in South India)";
         if (Object.keys(next).length) return setErrors(next);
@@ -186,10 +191,11 @@ function Form({
             title: form.title.trim(),
             email: form.email.trim(),
             phone: form.phone.trim(),
+            contact2Name: form.contact2Name.trim(),
+            contact2Title: form.contact2Title.trim(),
+            contact2Email: form.contact2Email.trim(),
             phone2: form.phone2.trim(),
-            phone3: form.phone3.trim(),
             reference: form.reference.trim(),
-            notes: form.notes.trim(),
             address: form.address.trim(),
             lat: pin?.lat ?? null,
             lng: pin?.lng ?? null,
@@ -200,7 +206,7 @@ function Form({
         try {
             if (existing)
                 await crmActions.updateSchool(existing.id, { ...base, expectedUpdatedAt: existing.updatedAt });
-            else await crmActions.createSchool({ ...base, ...(visited ? { visit: toVisitInput(visit) } : {}) });
+            else await crmActions.createSchool({ ...base, notes: "", ...(visited ? { visit: toVisitInput(visit) } : {}) });
             toast.success(existing ? "School updated" : visited ? "School and visit saved" : "School added");
             onOpenChange(false);
         } catch (err) {
@@ -228,7 +234,7 @@ function Form({
                             <Input
                                 value={form.name}
                                 onChange={(e) => set("name", e.target.value)}
-                                placeholder="e.g. Vijay Kids CBSE & Matric"
+                                placeholder="School name"
                                 autoFocus={!existing}
                             />
                         </Field>
@@ -264,7 +270,7 @@ function Form({
                         <Input
                             value={form.place}
                             onChange={(e) => set("place", e.target.value)}
-                            placeholder="e.g. Harur"
+                            placeholder="Town / area"
                         />
                     </Field>
                     <Field label="Board">
@@ -288,52 +294,101 @@ function Form({
                             placeholder="e.g. 1500"
                         />
                     </Field>
-                    <Field label="Correspondent / contact person">
-                        <Input value={form.correspondent} onChange={(e) => set("correspondent", e.target.value)} />
+                    <Field label="Reference (who introduced us)">
+                        <Input value={form.reference} onChange={(e) => set("reference", e.target.value)} />
                     </Field>
-                    <Field label="Title" error={errors.title}>
-                        <Input
-                            value={form.title}
-                            onChange={(e) => set("title", e.target.value)}
-                            placeholder="e.g. Principal, Correspondent"
-                        />
-                    </Field>
-                    <Field label="Email ID" error={errors.email}>
-                        <Input
-                            type="email"
-                            value={form.email}
-                            onChange={(e) => set("email", e.target.value)}
-                            placeholder="e.g. info@school.com"
-                        />
-                    </Field>
-                    <Field label="Primary contact number">
-                        <Input
-                            type="tel"
-                            value={form.phone}
-                            onChange={(e) => set("phone", e.target.value)}
-                            placeholder="Name – number"
-                        />
-                    </Field>
-                    <Field label="Secondary contact number">
-                        <Input
-                            type="tel"
-                            value={form.phone2}
-                            onChange={(e) => set("phone2", e.target.value)}
-                            placeholder="Name – number"
-                        />
-                    </Field>
-                    <Field label="Additional contact number">
-                        <Input
-                            type="tel"
-                            value={form.phone3}
-                            onChange={(e) => set("phone3", e.target.value)}
-                            placeholder="Name – number"
-                        />
-                    </Field>
-                    <div className="sm:col-span-2">
-                        <Field label="Reference (who introduced us)">
-                            <Input value={form.reference} onChange={(e) => set("reference", e.target.value)} />
-                        </Field>
+
+                    {/* ---- Primary contact ---- */}
+                    <div className="space-y-3 rounded-2xl border border-primary/25 bg-primary/5 p-4 sm:col-span-2">
+                        <div className="flex items-center gap-2 text-sm font-semibold text-primary">
+                            <span className="grid size-6 place-items-center rounded-lg bg-primary/15">
+                                <User className="size-3.5" />
+                            </span>
+                            Primary contact
+                        </div>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <Field label="Name">
+                                <Input
+                                    className="bg-background"
+                                    value={form.correspondent}
+                                    onChange={(e) => set("correspondent", e.target.value)}
+                                    placeholder="Name"
+                                />
+                            </Field>
+                            <Field label="Position" error={errors.title}>
+                                <Input
+                                    className="bg-background"
+                                    value={form.title}
+                                    onChange={(e) => set("title", e.target.value)}
+                                    placeholder="Position"
+                                />
+                            </Field>
+                            <Field label="Mobile">
+                                <Input
+                                    className="bg-background"
+                                    type="tel"
+                                    value={form.phone}
+                                    onChange={(e) => set("phone", e.target.value)}
+                                    placeholder="Mobile"
+                                />
+                            </Field>
+                            <Field label="Email" error={errors.email}>
+                                <Input
+                                    className="bg-background"
+                                    type="email"
+                                    value={form.email}
+                                    onChange={(e) => set("email", e.target.value)}
+                                    placeholder="Email"
+                                />
+                            </Field>
+                        </div>
+                    </div>
+
+                    {/* ---- Secondary contact ---- */}
+                    <div className="space-y-3 rounded-2xl border border-amber-500/30 bg-amber-50/70 p-4 sm:col-span-2">
+                        <div className="flex items-center gap-2 text-sm font-semibold text-amber-800">
+                            <span className="grid size-6 place-items-center rounded-lg bg-amber-500/15">
+                                <UserPlus className="size-3.5" />
+                            </span>
+                            Secondary contact
+                            <span className="text-xs font-normal text-amber-700/80">(optional)</span>
+                        </div>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <Field label="Name" error={errors.contact2Name}>
+                                <Input
+                                    className="bg-background"
+                                    value={form.contact2Name}
+                                    onChange={(e) => set("contact2Name", e.target.value)}
+                                    placeholder="Name"
+                                />
+                            </Field>
+                            <Field label="Position" error={errors.contact2Title}>
+                                <Input
+                                    className="bg-background"
+                                    value={form.contact2Title}
+                                    onChange={(e) => set("contact2Title", e.target.value)}
+                                    placeholder="Position"
+                                />
+                            </Field>
+                            <Field label="Mobile">
+                                <Input
+                                    className="bg-background"
+                                    type="tel"
+                                    value={form.phone2}
+                                    onChange={(e) => set("phone2", e.target.value)}
+                                    placeholder="Mobile"
+                                />
+                            </Field>
+                            <Field label="Email" error={errors.contact2Email}>
+                                <Input
+                                    className="bg-background"
+                                    type="email"
+                                    value={form.contact2Email}
+                                    onChange={(e) => set("contact2Email", e.target.value)}
+                                    placeholder="Email"
+                                />
+                            </Field>
+                        </div>
                     </div>
                     <div className="sm:col-span-2">
                         <Field
@@ -384,11 +439,6 @@ function Form({
                                     <LocateFixed className="size-4" /> I'm here now
                                 </Button>
                             </div>
-                        </Field>
-                    </div>
-                    <div className="sm:col-span-2">
-                        <Field label="Notes">
-                            <Textarea value={form.notes} onChange={(e) => set("notes", e.target.value)} rows={2} />
                         </Field>
                     </div>
                 </div>

@@ -38,6 +38,7 @@ function EditBody({ schoolName, visit, onClose }: { schoolName: string; visit: V
         date: visit.date,
         metWith: visit.metWith,
         outcome: visit.outcome,
+        actionToTake: visit.actionToTake ?? "",
         stage: visit.stage,
         nextFollowUp: visit.nextFollowUp,
     }));

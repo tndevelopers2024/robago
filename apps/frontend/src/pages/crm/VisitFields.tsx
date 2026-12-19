@@ -10,6 +10,7 @@ export interface VisitForm {
     date: string;
     metWith: string;
     outcome: string;
+    actionToTake: string;
     stage: SchoolStage;
     nextFollowUp: string;
 }
@@ -17,6 +18,7 @@ export const emptyVisit = (): VisitForm => ({
     date: todayIso(),
     metWith: "",
     outcome: "",
+    actionToTake: "",
     stage: "visited",
     nextFollowUp: "",
 });
@@ -24,6 +26,7 @@ export const toVisitInput = (f: VisitForm): LogVisitInput => ({
     date: f.date,
     metWith: f.metWith.trim(),
     outcome: f.outcome.trim(),
+    actionToTake: f.actionToTake.trim(),
     stage: f.stage as LogVisitInput["stage"],
     nextFollowUp: f.nextFollowUp,
 });
@@ -79,13 +82,22 @@ export default function VisitFields({
                 </Field>
             </div>
 
-            <Field label="What happened in the meeting? (optional)" error={errors.outcome}>
+            <Field label="Meeting output / Notes" error={errors.outcome}>
                 <Textarea
                     value={value.outcome}
                     onChange={(e) => set("outcome", e.target.value)}
-                    placeholder="Sample shown, quotation sent, what they said, what to do next…"
+                    placeholder="Meeting summary, sample shown, quotation sent, notes…"
                     rows={3}
                     autoFocus
+                />
+            </Field>
+
+            <Field label="Action to take" error={errors.actionToTake}>
+                <Textarea
+                    value={value.actionToTake}
+                    onChange={(e) => set("actionToTake", e.target.value)}
+                    placeholder="Next steps, follow-up call, send quote…"
+                    rows={2}
                 />
             </Field>
 

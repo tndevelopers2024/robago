@@ -21,8 +21,10 @@ const text = (max: number) => z.string().trim().max(max);
 export const logVisitSchema = z.object({
     date: isoDateSchema,
     metWith: text(160),
-    /** What happened in the meeting (optional). */
+    /** Meeting output / Notes (optional). */
     outcome: text(2000).optional().default(""),
+    /** Action to take next (optional). */
+    actionToTake: text(2000).optional().default(""),
     stage: visitStageSchema,
     nextFollowUp: optionalDate,
 });
@@ -33,6 +35,7 @@ export const updateVisitSchema = z
         date: isoDateSchema,
         metWith: text(160),
         outcome: text(2000),
+        actionToTake: text(2000),
         stage: visitStageSchema,
         nextFollowUp: optionalDate,
     })
@@ -56,11 +59,16 @@ const schoolFields = {
     email: optionalEmail.optional(),
     /** Primary contact number. */
     phone: text(80),
-    /** Secondary and additional contact numbers. */
+    /** Secondary contact person and additional contact numbers. */
+    contact2Name: text(120).optional(),
+    contact2Title: text(120).optional(),
+    contact2Email: optionalEmail.optional(),
     phone2: text(80).optional(),
     phone3: text(80).optional(),
     reference: text(120),
     notes: text(1000),
+    /** Action to take next (optional, synced from latest visit when visited). */
+    actionToTake: text(2000).optional(),
     /** Street address — used to find the school on the map. */
     address: text(300).optional(),
     /** Exact map pin (optional). Without it a school sits at its town. */
@@ -112,9 +120,14 @@ export interface SchoolDTO {
     stage: SchoolStage;
     /** The outcome of the latest visit (empty for prospects). */
     status: string;
+    /** Action to take next (from the latest visit, or school-level for prospects). */
+    actionToTake: string;
     correspondent: string;
     title: string;
     email: string;
+    contact2Name: string;
+    contact2Title: string;
+    contact2Email: string;
     metWith: string;
     phone: string;
     phone2: string;
@@ -140,6 +153,7 @@ export interface VisitDTO {
     date: string;
     metWith: string;
     outcome: string;
+    actionToTake: string;
     stage: SchoolStage;
     nextFollowUp: string;
     by: ActorDTO;

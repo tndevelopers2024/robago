@@ -114,16 +114,16 @@ export default function SchoolsSheet({
             },
             {
                 id: "outcome",
-                label: "Outcome of the last meeting",
-                header: "Outcome of the last meeting",
+                label: "Meeting output / Notes",
+                header: "Action to take",
                 width: 300,
                 grow: true,
                 sortable: true,
-                getValue: (r) => r.status,
+                getValue: (r) => r.status || r.notes,
                 render: (r) =>
-                    r.status ? (
-                        <span className="truncate" title={r.status}>
-                            {r.status}
+                    r.status || r.notes ? (
+                        <span className="truncate" title={r.status || r.notes}>
+                            {r.status || r.notes}
                         </span>
                     ) : isProspect(r) ? (
                         <span className="text-muted-foreground/60">Not visited yet</span>

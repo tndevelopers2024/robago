@@ -344,7 +344,7 @@ export default function SchoolsPage() {
                     (!dueOnly || followUpDue(s)) &&
                     (!plan || radius === null || (distances.get(s.id) ?? Infinity) <= radius) &&
                     (!needle ||
-                        `${s.name} ${s.place} ${s.district} ${phonesOf(s).join(" ")} ${s.correspondent} ${s.title} ${s.email} ${s.status} ${s.reference}`
+                        `${s.name} ${s.place} ${s.district} ${phonesOf(s).join(" ")} ${s.correspondent} ${s.title} ${s.email} ${s.contact2Name} ${s.contact2Title} ${s.contact2Email} ${s.status} ${s.notes} ${s.actionToTake} ${s.reference}`
                             .toLowerCase()
                             .includes(needle)),
             )

@@ -21,9 +21,13 @@ const schoolSchema = new Schema(
         lng: { type: Number, default: null },
         stage: { type: String, enum: Object.values(SchoolStage), default: SchoolStage.Prospect },
         status: { type: String, default: "" }, // outcome of the latest visit
+        actionToTake: { type: String, default: "" }, // next action from the latest visit (or school-level for prospects)
         correspondent: { type: String, default: "" },
         title: { type: String, default: "" },
         email: { type: String, default: "" },
+        contact2Name: { type: String, default: "" },
+        contact2Title: { type: String, default: "" },
+        contact2Email: { type: String, default: "" },
         metWith: { type: String, default: "" },
         phone: { type: String, default: "" },
         phone2: { type: String, default: "" },
@@ -52,6 +56,7 @@ const visitSchema = new Schema(
         date: { type: String, required: true }, // YYYY-MM-DD
         metWith: { type: String, default: "" },
         outcome: { type: String, default: "" },
+        actionToTake: { type: String, default: "" },
         stage: { type: String, enum: Object.values(SchoolStage), required: true },
         nextFollowUp: { type: String, default: "" },
         by: { type: actorSchema, required: true },

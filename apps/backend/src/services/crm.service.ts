@@ -25,7 +25,7 @@ const keyOf = (name: string, district: string, place: string) =>
 
 type SchoolDoc = HydratedDocument<{
     name: string; state?: string; district: string; place: string; key: string; board: string; studentCount: number | null;
-    studentNote: string; lat: number | null; lng: number | null; stage: string; status: string; correspondent: string; title?: string; email?: string; metWith: string; phone: string;
+    studentNote: string; lat: number | null; lng: number | null; stage: string; status: string; actionToTake?: string; correspondent: string; title?: string; email?: string; contact2Name?: string; contact2Title?: string; contact2Email?: string; metWith: string; phone: string;
     phone2?: string; phone3?: string;
     reference: string; notes: string; address: string; source: string; firstVisitDate: string; lastVisitDate: string;
     nextFollowUp: string; visitCount: number; active: boolean; createdBy: ActorDTO; updatedBy: ActorDTO;
@@ -49,9 +49,13 @@ function toSchoolDTO(s: SchoolDoc): SchoolDTO {
         lng: s.lng ?? null,
         stage: s.stage as SchoolDTO["stage"],
         status: s.status,
+        actionToTake: s.actionToTake ?? "",
         correspondent: s.correspondent,
         title: s.title ?? "",
         email: s.email ?? "",
+        contact2Name: s.contact2Name ?? "",
+        contact2Title: s.contact2Title ?? "",
+        contact2Email: s.contact2Email ?? "",
         metWith: s.metWith,
         phone: s.phone,
         phone2: s.phone2 ?? "",
@@ -73,7 +77,7 @@ function toSchoolDTO(s: SchoolDoc): SchoolDTO {
 }
 
 interface VisitLike {
-    _id: Types.ObjectId; schoolId: Types.ObjectId; date: string; metWith: string; outcome: string; stage: string;
+    _id: Types.ObjectId; schoolId: Types.ObjectId; date: string; metWith: string; outcome: string; actionToTake?: string; stage: string;
     nextFollowUp: string; by: ActorDTO; createdAt: Date;
 }
 const toVisitDTO = (v: VisitLike): VisitDTO => ({
@@ -82,6 +86,7 @@ const toVisitDTO = (v: VisitLike): VisitDTO => ({
     date: v.date,
     metWith: v.metWith,
     outcome: v.outcome,
+    actionToTake: v.actionToTake ?? "",
     stage: v.stage as VisitDTO["stage"],
     nextFollowUp: v.nextFollowUp,
     by: v.by,
@@ -102,6 +107,7 @@ async function syncFromVisits(schoolId: Types.ObjectId, actor: ActorDTO) {
                 $set: {
                     stage: SchoolStage.Prospect,
                     status: "",
+                    actionToTake: "",
                     metWith: "",
                     lastVisitDate: "",
                     firstVisitDate: "",
@@ -120,6 +126,7 @@ async function syncFromVisits(schoolId: Types.ObjectId, actor: ActorDTO) {
             $set: {
                 stage: latest.stage,
                 status: latest.outcome || "",
+                actionToTake: latest.actionToTake || "",
                 metWith: latest.metWith || "",
                 lastVisitDate: latest.date,
                 firstVisitDate: oldest.date,
@@ -189,8 +196,8 @@ export async function createSchool(input: CreateSchoolInput, actor: ActorDTO): P
 }
 
 const EDITABLE = [
-    "name", "state", "district", "place", "board", "studentCount", "studentNote", "lat", "lng", "correspondent", "title", "email", "phone", "phone2", "phone3", "reference",
-    "notes", "address", "stage", "nextFollowUp", "active",
+    "name", "state", "district", "place", "board", "studentCount", "studentNote", "lat", "lng", "correspondent", "title", "email", "contact2Name", "contact2Title", "contact2Email", "phone", "phone2", "phone3", "reference",
+    "notes", "actionToTake", "address", "stage", "nextFollowUp", "active",
 ] as const;
 
 export async function updateSchool(id: string, input: UpdateSchoolInput, actor: ActorDTO): Promise<SchoolDTO> {
@@ -242,6 +249,7 @@ export async function updateVisit(visitId: string, input: UpdateVisitInput, acto
     if (input.date !== undefined) visit.date = input.date;
     if (input.metWith !== undefined) visit.metWith = input.metWith;
     if (input.outcome !== undefined) visit.outcome = input.outcome;
+    if (input.actionToTake !== undefined) visit.actionToTake = input.actionToTake;
     if (input.stage !== undefined) visit.stage = input.stage;
     if (input.nextFollowUp !== undefined) visit.nextFollowUp = input.nextFollowUp;
     await visit.save();

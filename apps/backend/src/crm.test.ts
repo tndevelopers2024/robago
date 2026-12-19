@@ -84,14 +84,14 @@ describe("CRM validation", () => {
     it("allows optional outcome on a visit and cannot leave a school as a prospect", () => {
         const ok = { date: "2026-11-04", metWith: "", outcome: "Met the MD", stage: "visited", nextFollowUp: "" };
         expect(logVisitSchema.safeParse(ok).success).toBe(true);
-        expect(logVisitSchema.safeParse({ ...ok, outcome: "  " }).success).toBe(true);
+        expect(logVisitSchema.safeParse({ ...ok, outcome: "  ", actionToTake: "Send quote" }).success).toBe(true);
         expect(logVisitSchema.safeParse({ date: "2026-11-04", metWith: "", stage: "visited", nextFollowUp: "" }).success).toBe(true);
         expect(logVisitSchema.safeParse({ ...ok, stage: "prospect" }).success).toBe(false);
         expect(logVisitSchema.safeParse({ ...ok, date: "4/11/26" }).success).toBe(false);
         expect(logVisitSchema.safeParse({ ...ok, nextFollowUp: "2026-12-01" }).success).toBe(true);
         expect(updateVisitSchema.safeParse({}).success).toBe(true);
-        expect(updateVisitSchema.safeParse({ outcome: "Updated note", stage: "sampled" }).success).toBe(true);
-        expect(updateVisitSchema.safeParse({ outcome: "  " }).success).toBe(true);
+        expect(updateVisitSchema.safeParse({ outcome: "Updated note", actionToTake: "Call tomorrow", stage: "sampled" }).success).toBe(true);
+        expect(updateVisitSchema.safeParse({ outcome: "  ", actionToTake: "" }).success).toBe(true);
         expect(updateVisitSchema.safeParse({ stage: "prospect" }).success).toBe(false);
     });
     it("an edit may change one field without the rest", () => {
@@ -130,11 +130,21 @@ describe("school address", () => {
 });
 
 describe("school title and email", () => {
-    it("are optional, allow empty strings, and validate email format", () => {
+    it("are optional, allow empty strings, and validate email format for primary and secondary contacts", () => {
         expect(createSchoolSchema.safeParse({ ...school, title: "Principal", email: "principal@school.in" }).success).toBe(true);
         expect(createSchoolSchema.safeParse({ ...school, title: "", email: "" }).success).toBe(true);
         expect(createSchoolSchema.safeParse({ ...school, email: "not-an-email" }).success).toBe(false);
+        expect(
+            createSchoolSchema.safeParse({
+                ...school,
+                contact2Name: "Ravi",
+                contact2Title: "Vice Principal",
+                contact2Email: "vp@school.in",
+            }).success,
+        ).toBe(true);
+        expect(createSchoolSchema.safeParse({ ...school, contact2Email: "bad-email" }).success).toBe(false);
         expect(updateSchoolSchema.safeParse({ title: "Correspondent", email: "info@school.in" }).success).toBe(true);
+        expect(updateSchoolSchema.safeParse({ contact2Name: "Meena", contact2Title: "AO", contact2Email: "" }).success).toBe(true);
         expect(updateSchoolSchema.safeParse({ email: "bad" }).success).toBe(false);
     });
 });

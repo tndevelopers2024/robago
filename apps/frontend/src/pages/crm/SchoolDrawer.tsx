@@ -30,6 +30,7 @@ import ConfirmDeleteDialog from "@/components/shared/ConfirmDeleteDialog";
 import { DetailDialog, DetailTabs, type DetailTab } from "@/components/shared/DetailDialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import { getErrorMessage } from "@/lib/errors";
 import { ago, money, niceDate, todayIso } from "@/lib/accounts/format";
 import { kmText } from "@/lib/crm/geo";
@@ -110,6 +111,41 @@ function Body({
 }) {
     const { data: all = [] } = useSchools();
     const [editingVisit, setEditingVisit] = useState<VisitDTO | null>(null);
+    const [editingNotes, setEditingNotes] = useState(false);
+    const [notesDraft, setNotesDraft] = useState("");
+    const [actionDraft, setActionDraft] = useState("");
+    const [savingNotes, setSavingNotes] = useState(false);
+
+    const latestVisit = visits[0] ?? null;
+    const combinedNotes = [school.status, school.notes && school.notes !== school.status ? school.notes : ""]
+        .filter(Boolean)
+        .join("\n\n");
+
+    const startNotesEdit = () => {
+        setNotesDraft(combinedNotes);
+        setActionDraft(school.actionToTake);
+        setEditingNotes(true);
+    };
+
+    const saveNotes = async () => {
+        setSavingNotes(true);
+        try {
+            const outcome = notesDraft.trim();
+            const actionToTake = actionDraft.trim();
+            if (latestVisit) {
+                await crmActions.updateVisit(latestVisit.id, { outcome, actionToTake });
+                if (school.notes) await crmActions.updateSchool(school.id, { notes: "" });
+            } else {
+                await crmActions.updateSchool(school.id, { notes: outcome, actionToTake });
+            }
+            toast.success("Saved");
+            setEditingNotes(false);
+        } catch (err) {
+            toast.error(getErrorMessage(err, "Couldn't save changes."));
+        } finally {
+            setSavingNotes(false);
+        }
+    };
     const nearby = nearbyProspects(all, school, 15);
     const counts = districtCounts(all);
     const prospect = isProspect(school);
@@ -128,18 +164,27 @@ function Body({
         }
     };
 
+    const primaryContact: [string, string][] = [
+        ["Name", school.correspondent],
+        ["Position", school.title],
+        ["Mobile", school.phone],
+        ["Email", school.email],
+    ].filter((pair): pair is [string, string] => Boolean(pair[1]));
+
+    const secondaryContact: [string, string][] = [
+        ["Name", school.contact2Name],
+        ["Position", school.contact2Title],
+        ["Mobile", school.phone2],
+        ["Email", school.contact2Email],
+    ].filter((pair): pair is [string, string] => Boolean(pair[1]));
+
     const details: [string, string][] = [
         ["Address", school.address],
-        ["Correspondent", school.correspondent],
-        ["Title", school.title],
-        ["Email ID", school.email],
         ["Last met", school.metWith],
-        ["Primary number", school.phone],
-        ["Secondary number", school.phone2],
-        ["Additional number", school.phone3],
         ["Students", studentsText(school)],
         ["Reference", school.reference],
-    ];
+        ["Additional number", school.phone3],
+    ].filter((pair): pair is [string, string] => Boolean(pair[1]));
 
     // ---- the header: who, where, how it stands, and the few things you do most ----
     const header = (
@@ -224,46 +269,133 @@ function Body({
             content: (
                 <div className="grid gap-5 lg:grid-cols-[1.1fr_1fr]">
                     <div className="space-y-4">
-                        {prospect ? (
-                            <p className="rounded-2xl border border-dashed bg-card px-4 py-4 text-sm text-muted-foreground">
-                                We haven't visited this school yet.
-                                {school.source === "web" && " It was found in online school directories — confirm the board, contact and strength before going."}
-                            </p>
-                        ) : (
-                            <section className="rounded-2xl border bg-card p-4 shadow-xs">
-                                <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Latest outcome</p>
-                                {school.status ? (
-                                    <p className="mt-1.5 text-sm leading-relaxed whitespace-pre-wrap">{school.status}</p>
-                                ) : (
-                                    <p className="mt-1.5 text-sm text-muted-foreground">No meeting notes recorded.</p>
+                        <section className="rounded-2xl border bg-card p-4 shadow-xs">
+                            <div className="mb-3 flex items-center justify-between gap-2">
+                                <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                                    {prospect ? "Notes & next steps" : "Meeting details"}
+                                </p>
+                                {!editingNotes && (
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                                        onClick={startNotesEdit}
+                                    >
+                                        <Pencil className="size-3.5" /> Edit
+                                    </Button>
                                 )}
-                                {school.nextFollowUp && (
-                                    <p className={cn("mt-3 flex items-center gap-1.5 text-sm font-medium", followUpDue(school) ? "text-destructive" : "text-muted-foreground")}>
-                                        <CalendarClock className="size-4" />
-                                        {followUpDue(school) ? "Follow-up due since " : "Follow up on "}
-                                        {niceDate(school.nextFollowUp)}
-                                    </p>
-                                )}
-                            </section>
+                            </div>
+                            {editingNotes ? (
+                                <div className="space-y-3">
+                                    <label className="block space-y-1.5">
+                                        <span className="text-xs font-semibold text-foreground">Meeting output / Notes</span>
+                                        <Textarea
+                                            value={notesDraft}
+                                            onChange={(e) => setNotesDraft(e.target.value)}
+                                            placeholder="Meeting summary, key points, notes…"
+                                            rows={4}
+                                            autoFocus
+                                        />
+                                    </label>
+                                    <label className="block space-y-1.5">
+                                        <span className="text-xs font-semibold text-foreground">Action to take</span>
+                                        <Textarea
+                                            value={actionDraft}
+                                            onChange={(e) => setActionDraft(e.target.value)}
+                                            placeholder="Next steps, follow-up call, send quote…"
+                                            rows={2}
+                                        />
+                                    </label>
+                                    <div className="flex justify-end gap-2">
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => setEditingNotes(false)}
+                                            disabled={savingNotes}
+                                        >
+                                            Cancel
+                                        </Button>
+                                        <Button type="button" size="sm" onClick={saveNotes} disabled={savingNotes}>
+                                            {savingNotes ? "Saving…" : "Save"}
+                                        </Button>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="space-y-4">
+                                    <div>
+                                        <p className="text-xs font-semibold text-muted-foreground">Meeting output / Notes</p>
+                                        {combinedNotes ? (
+                                            <p className="mt-1 text-sm leading-relaxed whitespace-pre-wrap">{combinedNotes}</p>
+                                        ) : (
+                                            <p className="mt-1 text-sm text-muted-foreground">
+                                                {prospect ? "Not visited yet." : "No meeting notes recorded."}
+                                            </p>
+                                        )}
+                                    </div>
+                                    <div className="border-t pt-3">
+                                        <p className="text-xs font-semibold text-muted-foreground">Action to take</p>
+                                        {school.actionToTake ? (
+                                            <p className="mt-1 text-sm leading-relaxed whitespace-pre-wrap">{school.actionToTake}</p>
+                                        ) : (
+                                            <p className="mt-1 text-sm text-muted-foreground">No action noted yet.</p>
+                                        )}
+                                        {school.nextFollowUp && (
+                                            <p className={cn("mt-2.5 flex items-center gap-1.5 text-sm font-medium", followUpDue(school) ? "text-destructive" : "text-muted-foreground")}>
+                                                <CalendarClock className="size-4" />
+                                                {followUpDue(school) ? "Follow-up due since " : "Follow up on "}
+                                                {niceDate(school.nextFollowUp)}
+                                            </p>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+                        </section>
+                    </div>
+                    <div className="space-y-3">
+                        {primaryContact.length > 0 && (
+                            <div className="rounded-2xl border border-primary/25 bg-primary/5 p-4 text-sm shadow-xs">
+                                <p className="mb-2.5 text-xs font-semibold tracking-wide text-primary uppercase">Primary contact</p>
+                                <dl className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
+                                    {primaryContact.map(([k, v]) => (
+                                        <div key={k}>
+                                            <dt className="text-xs font-medium text-muted-foreground">{k}</dt>
+                                            <dd className="mt-0.5 break-words">{v}</dd>
+                                        </div>
+                                    ))}
+                                </dl>
+                            </div>
                         )}
-                        {school.notes && (
-                            <section className="rounded-2xl border bg-card p-4 shadow-xs">
-                                <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Notes</p>
-                                <p className="mt-1.5 text-sm whitespace-pre-wrap">{school.notes}</p>
-                            </section>
+                        {secondaryContact.length > 0 && (
+                            <div className="rounded-2xl border border-amber-500/30 bg-amber-50/70 p-4 text-sm shadow-xs">
+                                <p className="mb-2.5 text-xs font-semibold tracking-wide text-amber-800 uppercase">Secondary contact</p>
+                                <dl className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
+                                    {secondaryContact.map(([k, v]) => (
+                                        <div key={k}>
+                                            <dt className="text-xs font-medium text-muted-foreground">{k}</dt>
+                                            <dd className="mt-0.5 break-words">{v}</dd>
+                                        </div>
+                                    ))}
+                                </dl>
+                            </div>
+                        )}
+                        {details.length > 0 && (
+                            <dl className="grid content-start gap-x-6 gap-y-3 rounded-2xl border bg-card p-4 text-sm shadow-xs sm:grid-cols-2">
+                                {details.map(([k, v]) => (
+                                    <div key={k} className={cn(k === "Address" && "sm:col-span-2")}>
+                                        <dt className="text-xs font-medium text-muted-foreground">{k}</dt>
+                                        <dd className="mt-0.5 break-words">{v}</dd>
+                                    </div>
+                                ))}
+                            </dl>
+                        )}
+                        {primaryContact.length === 0 && secondaryContact.length === 0 && details.length === 0 && (
+                            <div className="rounded-2xl border bg-card p-4 text-sm text-muted-foreground shadow-xs">
+                                No contact details saved yet. Use Edit to add them.
+                            </div>
                         )}
                     </div>
-                    <dl className="grid content-start gap-x-6 gap-y-3 rounded-2xl border bg-card p-4 text-sm shadow-xs sm:grid-cols-2">
-                        {details
-                            .filter(([, v]) => v)
-                            .map(([k, v]) => (
-                                <div key={k} className={cn(k === "Address" && "sm:col-span-2")}>
-                                    <dt className="text-xs font-medium text-muted-foreground">{k}</dt>
-                                    <dd className="mt-0.5 break-words">{v}</dd>
-                                </div>
-                            ))}
-                        {details.every(([, v]) => !v) && <p className="text-muted-foreground sm:col-span-2">No contact details saved yet. Use Edit to add them.</p>}
-                    </dl>
                 </div>
             ),
         },
@@ -334,7 +466,26 @@ function Body({
                                                   />
                                               </div>
                                           </div>
-                                          {v.outcome && <p className="mt-1.5 text-sm leading-relaxed whitespace-pre-wrap">{v.outcome}</p>}
+                                          {v.outcome && (
+                                              <div className="mt-1.5">
+                                                  {v.actionToTake && (
+                                                      <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                                                          Meeting output / Notes
+                                                      </p>
+                                                  )}
+                                                  <p className="text-sm leading-relaxed whitespace-pre-wrap">{v.outcome}</p>
+                                              </div>
+                                          )}
+                                          {v.actionToTake && (
+                                              <div className="mt-2 rounded-lg bg-muted/50 px-2.5 py-2">
+                                                  <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                                                      Action to take
+                                                  </p>
+                                                  <p className="mt-0.5 text-sm leading-relaxed whitespace-pre-wrap">
+                                                      {v.actionToTake}
+                                                  </p>
+                                              </div>
+                                          )}
                                           <p className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                                               logged by <ActorChip actor={v.by} at={v.createdAt} /> · {ago(v.createdAt)}
                                               {v.nextFollowUp && <span>· follow up {niceDate(v.nextFollowUp)}</span>}
